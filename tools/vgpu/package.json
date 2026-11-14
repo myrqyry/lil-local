@@ -1,0 +1,9 @@
+{
+  "name": "lil-local-pix2pix-vgpu-verification",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@vgpu/wgsl": "0.6.0",
+    "vgpu": "0.6.0"
+  }
+}
