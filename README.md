@@ -610,3 +610,7 @@ actually work in this environment, on this backend, with evidence?**
 
 Shared packages are currently licensed under Apache-2.0 as declared by their
 package manifests.
+
+## GPU verification
+
+Optional [native Pix2Pix shader verification](tools/vgpu/README.md) checks the nine Rust-selected WGSL entry points, reflection contracts and real Dawn compilation independently of the production workspace. Compiling shaders does not qualify checkpoint inference or performance.
