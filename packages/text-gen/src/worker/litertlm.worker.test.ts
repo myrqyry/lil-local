@@ -9,6 +9,7 @@ const mediaPipe = vi.hoisted(() => ({
 }));
 
 const liteRt = vi.hoisted(() => ({
+  backend: { CPU: 3, GPU: 4 },
   createEngine: vi.fn(),
   wasmLoad: vi.fn(),
   createConversation: vi.fn(),
@@ -22,6 +23,7 @@ const liteRt = vi.hoisted(() => ({
 }));
 
 vi.mock('@litert-lm/core', () => ({
+  Backend: liteRt.backend,
   Engine: { create: liteRt.createEngine },
   getOrLoadGlobalLiteRtLm: liteRt.wasmLoad,
 }));
@@ -76,6 +78,7 @@ function send(scope: FakeWorkerScope, data: LiteRtLmWorkerRequest): void {
 describe('LiteRT-LM worker dispatch', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.assign(liteRt.backend, { CPU: 3, GPU: 4 });
     mediaPipe.load.mockResolvedValue(undefined);
     mediaPipe.generate.mockResolvedValue('');
 
@@ -549,5 +552,19 @@ describe('LiteRT-LM worker dispatch', () => {
     send(scope, { type: 'cancel', id: 'already-finished' });
 
     expect(mediaPipe.cancel).not.toHaveBeenCalled();
+  });
+
+  it('uses the runtime SDK backend identifiers rather than assuming their numeric values', async () => {
+    Object.assign(liteRt.backend, { CPU: 2, GPU: 3 });
+    const { scope, messages } = await bootWorker();
+    send(scope, {
+      type: 'load', model: 'full.litertlm',
+      options: { visionBackend: 'gpu', audioBackend: 'cpu' },
+    });
+    await flushWorker();
+    expect(liteRt.createEngine).toHaveBeenCalledWith(expect.objectContaining({
+      visionBackend: 3, audioBackend: 2,
+    }));
+    expect(messages).toContainEqual({ type: 'ready' });
   });
 });

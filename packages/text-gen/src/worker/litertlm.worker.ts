@@ -22,6 +22,7 @@ interface WorkerScope {
 const LITERT_LM_0190_WASM_BASE = 'https://cdn.jsdelivr.net/npm/@litert-lm/core@0.19.0/wasm';
 
 interface LiteRtLmModule {
+  Backend: Pick<typeof import('@litert-lm/core').Backend, 'GPU' | 'CPU'>;
   getOrLoadGlobalLiteRtLm(path: string): Promise<unknown>;
   Engine: {
     create: (settings: {
@@ -403,8 +404,8 @@ async function loadEngine(data: Extract<LiteRtLmWorkerRequest, { type: 'load' }>
   }
   liteRtLmEngine = await module.Engine.create({
     model: data.model,
-    ...(data.options?.visionBackend ? { visionBackend: data.options.visionBackend === 'gpu' ? 4 : 3 } : {}),
-    ...(data.options?.audioBackend ? { audioBackend: data.options.audioBackend === 'gpu' ? 4 : 3 } : {}),
+    ...(data.options?.visionBackend ? { visionBackend: data.options.visionBackend === 'gpu' ? module.Backend.GPU : module.Backend.CPU } : {}),
+    ...(data.options?.audioBackend ? { audioBackend: data.options.audioBackend === 'gpu' ? module.Backend.GPU : module.Backend.CPU } : {}),
     mainExecutorSettings: {
       maxNumTokens: 8192,
       ...(maxNumImages !== undefined ? { maxNumImages } : {}),
