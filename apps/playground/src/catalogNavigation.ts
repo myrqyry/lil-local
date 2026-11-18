@@ -40,6 +40,7 @@ export type ModelTask = typeof TASK_GROUPS[number]['tasks'][number]
 
 /** Only describe exposed adapter capabilities; a graph component is not an end-to-end workflow. */
 export function modelTasks(adapter: ModelAdapter): ModelTask[] {
+  if(adapter.catalogVariant) return adapter.catalogVariant.tasks
   const explicit: Record<string,ModelTask[]> = {
     'gemma-4-webgpu':['Chat & generate text','Multimodal chat'],
     'lfm2.5-pipelines':['Chat & generate text','Find related content','Create embeddings','Check grammar','Check content policy'],
@@ -122,6 +123,7 @@ export function pipelinePreset(id:string,task?:ModelTask):string|undefined {
 }
 
 export function catalogTitle(adapter:ModelAdapter):string {
+ if(adapter.catalogVariant) return adapter.metadata.name
  const names:Record<string,string>={
   'gemma-4-webgpu':'Gemma 4',
   'qwen3-tts':'Qwen3-TTS',
@@ -137,4 +139,24 @@ export function catalogTitle(adapter:ModelAdapter):string {
   'mediapipe-language-detector':'MediaPipe Language Detector',
  }
  return names[adapter.modelId]??adapter.metadata.name.replace(/\s+—\s+(Speech Recognition|Object Detection|Image Embedding|Super Resolution|Image Inpainting|Depth|Head Pose|Face Detection|BG Removal)$/i,'')
+}
+
+/** Same resolution semantics as the model library, but no fetching on discovery. */
+export function modelFileLinks(adapter:ModelAdapter,base:string,origin:string):{label:string;url:string}[] {
+ const files=adapter.catalogAssets??(!adapter.isPipeline&&adapter.metadata.modelPath?[
+  {label:'Model file',path:adapter.metadata.modelPath},
+  ...(adapter.graphs??[]).map(graph=>({label:graph.name,path:graph.modelPath}))
+ ]:[])
+ return files.flatMap(file=>{
+  try {const url=new URL(file.path,new URL(base,origin));return ['http:','https:'].includes(url.protocol)?[{label:file.label,url:url.href}]:[]}
+  catch{return []}
+ })
+}
+
+export function modelMatchesSearch(adapter:ModelAdapter,query:string):boolean {
+ const term=query.trim().toLowerCase()
+ if(!term)return true
+ const fields=[catalogTitle(adapter),adapter.metadata.name,adapter.modelId,...modelTasks(adapter)]
+ if(!adapter.catalogVariant) fields.push(adapter.metadata.description,...adapter.metadata.tags)
+ return fields.some(field=>field.toLowerCase().includes(term))
 }

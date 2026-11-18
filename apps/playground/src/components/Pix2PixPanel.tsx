@@ -190,8 +190,8 @@ function captureVideoFrame(
   }
 }
 
-export function Pix2PixPanel() {
-  const [weightFormat, setWeightFormat] = useState<Pix2PixWeightFormat>('fp32')
+export function Pix2PixPanel({initialPreset}: {initialPreset?:string} = {}) {
+  const [weightFormat, setWeightFormat] = useState<Pix2PixWeightFormat>(()=>initialPreset==='fp16-packed'?'fp16-packed':'fp32')
   const selectedVariant = pix2pixVariant(weightFormat)
   const [weightsFile, setWeightsFile] = useState<File | null>(null)
   const [input, setInput] = useState<ImageInput | null>(null)
@@ -665,7 +665,7 @@ export function Pix2PixPanel() {
         <p className="text-xs text-on-surface-variant">
           Expected {weightFormat === 'fp16-packed' ? 'FP16-packed' : 'FP32'} folded weights: {formatBytes(selectedVariant.asset.bytes)} · SHA-256 {selectedVariant.asset.sha256.slice(0, 16)}…
         </p>
-        <label className="block space-y-2 text-sm">
+        {!initialPreset && <label className="block space-y-2 text-sm">
           <span className="font-medium">Model weight format</span>
           <select
             aria-label="Model weight format"
@@ -685,7 +685,7 @@ export function Pix2PixPanel() {
           <p className="text-xs text-on-surface-muted">
             Stored separately. The FP16 option halves model download/storage, but expands to FP32 GPU buffers; it does not promise faster inference.
           </p>
-        </label>
+        </label>}
         <div className="rounded-xl border border-outline bg-surface/50 p-3 text-xs text-on-surface-variant">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-on-surface">

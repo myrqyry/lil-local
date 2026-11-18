@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { VisionExperimentWorkbench } from './VisionExperimentWorkbench'
 import {appendExperiment, createVisionExperiment, type VisionExperiment} from './visionExperiments'
 import { BrowserSubstrateRunner, type BrowserSubstrate, type DepthFrame } from '@lil-local/inference-core'
@@ -33,7 +33,10 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
   const serialRef = useRef(0)
   const experimentIdRef = useRef(0)
   const mountedRef = useRef(true)
-  const [kind, setKind] = useState<VisionKind|'depthV2'>(()=>{const allowed=['face','gesture','pose','object','classifier','holistic','semantic','person','depthV2','blazeFace'];return initialPreset&&allowed.includes(initialPreset)?initialPreset as VisionKind|'depthV2':'face'})
+  const [standaloneKind, setKind] = useState<VisionKind|'depthV2'>('face')
+  const validKinds=['face','gesture','pose','object','classifier','holistic','semantic','person','depthV2','blazeFace']
+  const kind: VisionKind|'depthV2'=initialPreset&&validKinds.includes(initialPreset)?initialPreset as VisionKind|'depthV2':standaloneKind
+  const previousKind=useRef(kind)
   const [depthBackend,setDepthBackend] = useState<'wasm'|'webgpu'>('wasm')
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
@@ -67,6 +70,14 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
       setResult(null)
     }
   }
+
+  useLayoutEffect(()=>{
+    if(previousKind.current===kind)return
+    previousKind.current=kind
+    stop()
+    setError('')
+    setExperimentWarning('')
+  },[kind])
 
   useEffect(() => {
     mountedRef.current = true
@@ -399,7 +410,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-outline-variant p-3">
-        <label htmlFor="vision-task" className="block text-sm font-semibold">Vision task</label>
+        {!initialPreset && <><label htmlFor="vision-task" className="block text-sm font-semibold">Vision task</label>
         <select id="vision-task" value={kind} disabled={busy || running}
           onChange={event => { setKind(event.target.value as VisionKind|'depthV2'); setResult(null) }}
           className="mt-2 w-full rounded-lg border border-outline-variant bg-surface px-3 py-2">
@@ -413,7 +424,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
           <option value="person">Selfie Segmenter · Foreground/person confidence · 249 KB</option>
           <option value="depthV2">Depth Anything V2 Small · Quantized Q8 / FP16 · relative depth</option>
           <option value="blazeFace">BlazeFace · Lightweight face boxes · 230 KB</option>
-        </select>
+        </select></>}
         {kind==='depthV2' && <label className="mt-3 block text-sm">
           Depth execution backend
           <select aria-label="Depth execution backend" value={depthBackend}
@@ -423,10 +434,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
             <option value="webgpu">WebGPU · FP16 (requires browser GPU support)</option>
           </select>
         </label>}
-        <p className="mt-2 text-sm text-on-surface-variant">
-          This playground reuses the shared MediaPipe Vision and Depth Estimation packages.
-          Model loading is opt-in. Still-image analysis never requests camera access.
-        </p>
+        <p className="text-xs text-on-surface-variant">Choose an image or start the camera. Models load only when you run them.</p>
       </div>
 
       <label className="block text-sm font-semibold">
@@ -525,7 +533,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
         className="rounded-xl border border-outline-variant px-4 py-2 disabled:opacity-50">
         Analyze selected image locally
       </button>
-      <video ref={videoRef} playsInline muted autoPlay aria-label="Local vision camera"
+      <video ref={videoRef} hidden={!running} playsInline muted autoPlay aria-label="Local vision camera"
         className="aspect-[4/3] w-full rounded-xl bg-black object-cover"
         style={{ transform: 'scaleX(-1)' }} />
       <div className="flex flex-wrap gap-2">
@@ -549,7 +557,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
           ? 'Person foreground confidence mask' : 'Depth grayscale conditioning map'}
           className="aspect-[4/3] w-full rounded-xl bg-black object-contain" />
       </div>}
-      <div aria-label="Vision detections" className="space-y-2">
+      {result && <div aria-label="Vision detections" className="space-y-2">
         <p className="text-sm font-semibold">{result ? result.kind === 'person-mask' ? result.width + ' × ' + result.height + ' foreground probabilities' : result.kind === 'depth' ? result.width + ' × ' + result.height + ' relative depth · ' + result.backend + ' · ' + Math.round(result.inferenceMs ?? 0) + ' ms' : summary.length + (result.kind === 'image-classifications' ? ' classification heads' : result.kind === 'semantic-segmentation' ? ' semantic classes' : ' detected') : 'No inference results'}</p>
         {summary.map(item => (
           <div key={item.key} className="rounded-lg border border-outline-variant p-3 text-sm">
@@ -559,9 +567,9 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
             </div>
           </div>
         ))}
-      </div>
-      <VisionExperimentWorkbench entries={experiments} onClear={() => setExperiments([])}/>
-      <p className="text-xs text-on-surface-variant">
+      </div>}
+      {(!initialPreset || experiments.length>0) && <VisionExperimentWorkbench entries={experiments} onClear={() => setExperiments([])}/>}
+      <details className="text-xs text-on-surface-variant"><summary>Runtime & privacy</summary><p>
         Frames are processed in this browser, not uploaded by this integration.
         Google MediaPipe may send usage/performance metrics; do not treat this as a
         telemetry-free runtime. Model and WASM require an initial network fetch
@@ -571,7 +579,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
         Depth Anything V2 uses pinned ONNX weights (Q8 WASM or explicit FP16 WebGPU)
         and self-hosted runtime assets; WASM depth is slower than real-time on the
         tested desktop. Camera sampling is capped at ≤8.3 FPS, not guaranteed throughput.
-      </p>
+      </p></details>
     </div>
   )
 }

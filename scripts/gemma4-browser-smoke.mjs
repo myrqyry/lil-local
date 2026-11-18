@@ -87,9 +87,10 @@ try {
     if(entry.type()==='error')console.log('BROWSER_CONSOLE_ERROR '+entry.text().slice(0,500))
   })
   await page.goto(origin,{waitUntil:'domcontentloaded'})
-  await page.locator('button[aria-label="Open Gemma 4 · Browser Inference"]').waitFor({timeout:20000})
+  const card=page.getByRole('button',{name:variant==='e2b'?'Open Gemma 4 E2B · Web':variant==='e4b'?'Open Gemma 4 E4B · Web':'Open Gemma 4 E2B · Full',exact:true})
+  await card.waitFor({timeout:20000})
   if(requests.some(url=>url.includes('gemma-4-E2B-it')||url.includes('gemma-4-E4B-it')))throw new Error('Checkpoint fetched before user action')
-  await page.locator('button[aria-label="Open Gemma 4 · Browser Inference"]').click()
+  await card.click()
   await page.locator('[aria-label="Gemma 4 browser inference"]').waitFor({timeout:20000})
   const gpu=await page.evaluate(async()=>{
     const adapter=await navigator.gpu?.requestAdapter()
@@ -104,7 +105,6 @@ try {
   if(probeOnly){
     console.log('PASS: Gemma card renders, no checkpoint auto-fetch, WebGPU available, WASM self-hosted')
   }else{
-    await page.locator('[aria-label="Gemma model"]').selectOption(variant)
     const cdp=await page.context().newCDPSession(page)
     const doc=await cdp.send('DOM.getDocument')
     const selector='input[aria-label="Gemma local model file"]'
@@ -126,6 +126,7 @@ try {
     await page.locator('textarea[aria-label="Gemma prompt"]').fill(
       'Remember this exact three-word code: turquoise railway mushroom. What is the capital of France? Answer only the capital.'
     )
+    await page.getByText('Generation settings',{exact:true}).click()
     await page.locator('input[aria-label="Gemma max output tokens"]').fill('96')
     await page.locator('button[aria-label="Generate with Gemma locally"]').click()
     await page.waitForFunction(

@@ -41,10 +41,10 @@ try {
  page.on('requestfailed',req=>requestErrors.push(`${req.failure()?.errorText} ${req.url()}`))
  page.on('response',response=>responses.push({url:response.url(),status:response.status()}))
  await page.goto(origin,{waitUntil:'domcontentloaded'})
- const card=page.locator('button[aria-label="Open Live Vision · Ten Local Processors"]')
+ const card=page.locator('button[aria-label="Open Selfie Segmenter"]')
  await card.waitFor({timeout:20000})
  await card.click()
- await page.locator('#vision-task').waitFor()
+ await page.getByLabel('Image for local vision analysis').waitFor()
 
  // SHA-pinned publicly available human reference image, never a user's photo.
  const reference='https://raw.githubusercontent.com/google-ai-edge/mediapipe-samples-web/6887f6399745dc549dadd0022c31fc9ab01f26d6/public/pose_model.png'
@@ -57,7 +57,7 @@ try {
  const imageField=page.locator('input[aria-label="Image for local vision analysis"]')
 
  async function infer(kind,canvasLabel){
-  await page.locator('#vision-task').selectOption(kind)
+  await page.getByRole('button',{name:kind==='person'?'Open Selfie Segmenter':'Open Depth Anything V2 Small',exact:true}).click()
   await imageField.setInputFiles(photo)
   await page.getByRole('button',{name:'Analyze selected image locally'}).click()
   await page.waitForFunction(()=>[ 'Image analyzed locally','Image analysis failed'].includes(document.querySelector('[role=status]')?.textContent||''),null,{timeout:120000})
@@ -126,7 +126,7 @@ try {
  console.log('EXPERIMENT', {ledger:ledgerText.slice(0,180),allWhite,strict})
 
  // Same existing camera lifecycle: real MediaPipe person-mask VIDEO inference, mocked camera device.
- await page.locator('#vision-task').selectOption('person')
+ await page.getByRole('button',{name:'Open Selfie Segmenter',exact:true}).click()
  await page.getByRole('button',{name:'Start local vision'}).click()
  await page.waitForFunction(()=>document.querySelector('[role=status]')?.textContent==='Running locally · camera active',null,{timeout:90000})
  await page.locator('canvas[aria-label="Person foreground confidence mask"]').waitFor({timeout:30000})

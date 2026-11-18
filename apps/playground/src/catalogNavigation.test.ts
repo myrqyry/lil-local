@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {modelFamily, readFavorites, toggleFavorite, sortCatalog, modelTasks, nextModelStep, pipelinePreset} from './catalogNavigation'
+import {modelFamily, readFavorites, toggleFavorite, sortCatalog, modelTasks, nextModelStep, pipelinePreset, modelMatchesSearch, modelFileLinks} from './catalogNavigation'
 import type {ModelAdapter} from './adapters/types'
 const adapter = (modelId:string,tags:string[],isPipeline=false,disabled=false):ModelAdapter => ({
  modelId,metadata:{name:modelId,description:'',modelPath:'',tags},inputSpecs:[],outputSpecs:[],
@@ -56,4 +56,26 @@ it('routes a chosen task to the matching pipeline variant without loading it',()
  expect(pipelinePreset('lfm2.5-pipelines','Check grammar')).toBe('lfm2.5-encoder-350m-spellchecker')
  expect(pipelinePreset('gemma-4-webgpu','Multimodal chat')).toBe('full')
  expect(pipelinePreset('gemma-4-webgpu','Estimate depth')).toBeUndefined()
+})
+
+
+it('searches actual catalog variants without inheriting unrelated capabilities from a parent',()=>{
+ const face=adapter('mediapipe-vision-local',['vision','depth'],true)
+ face.catalogVariant={parentId:'mediapipe-vision-local',preset:'face',tasks:['Track landmarks']}
+ face.metadata.name='Face Landmarker'
+ face.metadata.description='Includes Depth Anything V2'
+ expect(modelMatchesSearch(face,'depth')).toBe(false)
+ expect(modelMatchesSearch(face,'landmarks')).toBe(true)
+})
+
+it('resolves weight links like the model library without exposing invalid or unsafe paths',()=>{
+ const a=adapter('fixture',['vision'])
+ a.metadata.modelPath='models/example.tflite'
+ a.graphs=[{name:'decoder',modelPath:'https://example.com/decoder.tflite'}]
+ expect(modelFileLinks(a,'https://models.example/weights/','https://app.example/')).toEqual([
+  {label:'Model file',url:'https://models.example/weights/models/example.tflite'},
+  {label:'decoder',url:'https://example.com/decoder.tflite'}
+ ])
+ a.catalogAssets=[{label:'Invalid',path:'javascript:alert(1)'}]
+ expect(modelFileLinks(a,'https://models.example/','https://app.example/')).toEqual([])
 })

@@ -1,7 +1,18 @@
-import { useLayoutEffect, useState } from 'react'
 import ModelRunner from './components/ModelRunner'
-import LabHeader from './components/LabHeader'
-import { pipelinePreset,type ModelTask } from './catalogNavigation'
+import type { ModelTask } from './catalogNavigation'
+import { MEDIAPIPE_VISION_MODELS } from '@lil-local/vision-mediapipe'
+import { DEPTH_ANYTHING_V2 } from '@lil-local/depth-estimation'
+import { LANGUAGE_DETECTOR_MODEL } from '@lil-local/text-mediapipe'
+import { D1_MODEL_ID, D1_MODEL_REVISION } from '@lil-local/decision-onnx'
+import { MODEL_ROOT as NEMOTRON_ROOT } from '@lil-local/nemotron-asr'
+import { YAMNET_MODEL, PARAKEET_MODEL_URL } from '@lil-local/audio-mediapipe'
+import { EMBEDDING_GEMMA2_TEXT_270M } from '@lil-local/retrieval-mediapipe'
+import { gemma4E2bManifest,gemma4E2bWebManifest,gemma4E4bWebManifest } from '@lil-local/text-gen/litertlm'
+import { lfm2_5InstructManifest,lfm2_5ThinkingManifest } from '@lil-local/text-gen'
+import { encoder230mManifest,encoderSpellcheckerManifest,encoderPolicyLinterManifest } from '@lil-local/encoder'
+import { colbertManifest } from '@lil-local/retrieval'
+import { QWEN3_TTS_UPSTREAM_REPOSITORY,QWEN3_TTS_UPSTREAM_REVISION } from "@lil-local/qwen3-tts"
+import type { ModelManifest } from '@lil-local/inference-core'
 import { Qwen3TtsPanel } from './components/Qwen3TtsPanel'
 import { LfmPipelinePanel } from './components/LfmPipelinePanel'
 import { Gemma4Panel } from './components/Gemma4Panel'
@@ -176,38 +187,83 @@ const bonsaiCandidate: ModelAdapter = {
 }
 
 const pipelineWorkspaces = {
-  'mediapipe-language-detector': {title:'Local language detection', Panel:MediaPipeLanguagePanel, guide:'Load the detector, choose an example or enter text, then select Detect language.'},
-  'universal-embedding-retrieval-mediapipe': {title:'Universal embedder & semantic retrieval', Panel:MediaPipeRetrievalPanel, guide:'Choose a supported model, load it, add content to the index, then enter a search query.'},
-  'magic-touch-v2-mediapipe': {title:'MagicTouch V2 · Interactive segmentation', Panel:MediaPipeInteractivePanel, guide:'Pick an image, load the model, then paint include or exclude strokes to refine its mask.'},
-  'mediapipe-vision-local': {title:'Live vision', Panel:MediaPipeVisionPanel, guide:'Choose a specific task. Analyze a still image or explicitly start the camera.'},
-  'yamnet-mediapipe': {title:'YAMNet · Audio classification', Panel:MediaPipeAudioClassifierPanel, guide:'Load the classifier, choose an audio file, then classify its sound.'},
-  'parakeet-tdt-0.6b-mediapipe': {title:'Parakeet TDT · Speech recognition', Panel:ParakeetAsrPanel, guide:'Load the model, then choose an audio file or record from your microphone.'},
-  'nemotron-3.5-asr-onnx-int4': {title:'Nemotron 3.5 · Speech recognition', Panel:NemotronAsrPanel, guide:'Choose a backend, load the model, then transcribe a file or record your voice.'},
-  'qwen3-tts': {title:'Qwen3-TTS', Panel:Qwen3TtsPanel, guide:'Choose a graph set and language, prepare the pipeline, then enter text and generate speech.'},
-  'd1-omni-600m-onnx-webgpu': {title:'D1 Omni · Decisions', Panel:D1DecisionPanel, guide:'Load the model, describe the observed state, choose a question type and run inference.'},
-  'pix2pix-edges2shoes-webgpu': {title:'Pix2Pix · Image translation', Panel:Pix2PixPanel, guide:'Import the folded weights if needed, load the installed model, choose an input and run Pix2Pix.'},
-  'gemma-4-webgpu': {title:'Gemma 4 · Local inference', Panel:Gemma4Panel, guide:null},
-  'lfm2.5-pipelines': {title:'LFM2.5 pipelines', Panel:LfmPipelinePanel, guide:'Choose a model for the task, load it, enter text and select Run.'},
+  'mediapipe-language-detector': {Panel:MediaPipeLanguagePanel},
+  'universal-embedding-retrieval-mediapipe': {Panel:MediaPipeRetrievalPanel},
+  'magic-touch-v2-mediapipe': {Panel:MediaPipeInteractivePanel},
+  'mediapipe-vision-local': {Panel:MediaPipeVisionPanel},
+  'yamnet-mediapipe': {Panel:MediaPipeAudioClassifierPanel},
+  'parakeet-tdt-0.6b-mediapipe': {Panel:ParakeetAsrPanel},
+  'nemotron-3.5-asr-onnx-int4': {Panel:NemotronAsrPanel},
+  'qwen3-tts': {Panel:Qwen3TtsPanel},
+  'd1-omni-600m-onnx-webgpu': {Panel:D1DecisionPanel},
+  'pix2pix-edges2shoes-webgpu': {Panel:Pix2PixPanel},
+  'gemma-4-webgpu': {Panel:Gemma4Panel},
+  'lfm2.5-pipelines': {Panel:LfmPipelinePanel},
 } as const
-const adapters = [...registeredAdapters, ttsEntry, gemmaEntry, lfmEntry, d1Entry, pix2pixEntry, nemotronAsrEntry, parakeetAsrEntry, yamNetEntry, universalRetrieverEntry, mediaPipeVisionEntry, magicTouchEntry, languageDetectionEntry, bonsaiCandidate]
 
+function variants(parent:ModelAdapter,entries:{preset:string;name:string;tasks:ModelTask[];assets?:ModelAdapter['catalogAssets']}[]):ModelAdapter[] {
+ return entries.map((entry,index)=>({
+  ...parent,modelId:index===0?parent.modelId:parent.modelId+'/'+entry.preset,
+  metadata:{...parent.metadata,name:entry.name},
+  catalogVariant:{parentId:parent.modelId,preset:entry.preset,tasks:entry.tasks},
+  catalogAssets:entry.assets,
+ }))
+}
+const hfAssets=(manifest:ModelManifest)=>manifest.assets.map((asset,index)=>({label:index===0?'Model file':asset.id,path:new URL(asset.path,'https://huggingface.co/').href}))
+const singleAsset=(path:string)=>[{label:'Model file',path}]
+const qwenSource=[{label:'Publisher files',path:'https://huggingface.co/'+QWEN3_TTS_UPSTREAM_REPOSITORY+'/tree/'+QWEN3_TTS_UPSTREAM_REVISION}]
+const visionVariants=variants(mediaPipeVisionEntry,[
+ {preset:'face',name:'Face Landmarker',tasks:['Track landmarks'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.face.url)},
+ {preset:'gesture',name:'Gesture Recognizer',tasks:['Track landmarks'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.gesture.url)},
+ {preset:'pose',name:'Pose Landmarker',tasks:['Track landmarks'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.pose.url)},
+ {preset:'object',name:'EfficientDet-Lite0',tasks:['Detect objects'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.object.url)},
+ {preset:'classifier',name:'EfficientNet-Lite0',tasks:['Classify images'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.classifier.url)},
+ {preset:'holistic',name:'Holistic Landmarker',tasks:['Track landmarks'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.holistic.url)},
+ {preset:'semantic',name:'DeepLab V3',tasks:['Segment images'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.semantic.url)},
+ {preset:'person',name:'Selfie Segmenter',tasks:['Remove backgrounds','Segment images'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.person.url)},
+ {preset:'depthV2',name:'Depth Anything V2 Small',tasks:['Estimate depth'],assets:[{label:'Model files',path:'https://huggingface.co/'+DEPTH_ANYTHING_V2.id+'/tree/'+DEPTH_ANYTHING_V2.revision}]},
+ {preset:'blazeFace',name:'BlazeFace',tasks:['Detect objects'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.blazeFace.url)},
+])
+const gemmaVariants=variants(gemmaEntry,[
+ {preset:'full',name:'Gemma 4 E2B · Full',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E2bManifest)},
+ {preset:'e2b',name:'Gemma 4 E2B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E2bWebManifest)},
+ {preset:'e4b',name:'Gemma 4 E4B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E4bWebManifest)},
+])
+const lfmVariants=variants(lfmEntry,[
+ {preset:'lfm2.5-1.2b-instruct',name:'LFM2.5 1.2B Instruct',tasks:['Chat & generate text'],assets:hfAssets(lfm2_5InstructManifest)},
+ {preset:'lfm2.5-1.2b-thinking',name:'LFM2.5 1.2B Thinking',tasks:['Chat & generate text'],assets:hfAssets(lfm2_5ThinkingManifest)},
+ {preset:'lfm2.5-colbert-350m',name:'LFM2.5 ColBERT 350M',tasks:['Find related content','Rerank results'],assets:hfAssets(colbertManifest)},
+ {preset:'lfm2.5-encoder-230m',name:'LFM2.5 Encoder 230M',tasks:['Create embeddings'],assets:hfAssets(encoder230mManifest)},
+ {preset:'lfm2.5-encoder-350m-spellchecker',name:'LFM2.5 Spellchecker 350M',tasks:['Check grammar'],assets:hfAssets(encoderSpellcheckerManifest)},
+ {preset:'lfm2.5-encoder-350m-policy-linter',name:'LFM2.5 Policy Linter 350M',tasks:['Check content policy'],assets:hfAssets(encoderPolicyLinterManifest)},
+])
+const adapters = [
+ ...registeredAdapters,
+ ...variants(ttsEntry,[
+  {preset:'fp32',name:'Qwen3-TTS FP32',tasks:['Synthesize speech'],assets:qwenSource},
+  {preset:'int4',name:'Qwen3-TTS INT4',tasks:['Synthesize speech'],assets:qwenSource},
+  {preset:'browserMemory',name:'Qwen3-TTS Browser memory',tasks:['Synthesize speech'],assets:qwenSource},
+  {preset:'browserMemoryOmni',name:'Qwen3-TTS Omni MTP',tasks:['Synthesize speech'],assets:qwenSource},
+ ]),
+ ...gemmaVariants,...lfmVariants,{...d1Entry,catalogAssets:[{label:'Model files',path:'https://huggingface.co/'+D1_MODEL_ID+'/tree/'+D1_MODEL_REVISION}]},
+ ...variants(pix2pixEntry,[
+  {preset:'fp32',name:'Pix2Pix edges2shoes FP32',tasks:['Translate images'],assets:[{label:'Weight preparation',path:'https://github.com/myrqyry/lil-local/blob/master/packages/pix2pix-webgpu/README.md'}]},
+  {preset:'fp16-packed',name:'Pix2Pix edges2shoes FP16-packed',tasks:['Translate images'],assets:[{label:'Weight preparation',path:'https://github.com/myrqyry/lil-local/blob/master/packages/pix2pix-webgpu/README.md'}]},
+ ]),
+ {...nemotronAsrEntry,catalogAssets:[{label:'Model files',path:NEMOTRON_ROOT.replace('/resolve/','/tree/')}]},
+ {...parakeetAsrEntry,catalogAssets:singleAsset(PARAKEET_MODEL_URL)},
+ {...yamNetEntry,catalogAssets:singleAsset(YAMNET_MODEL.url)},
+ {...universalRetrieverEntry,catalogAssets:singleAsset(EMBEDDING_GEMMA2_TEXT_270M.url)},
+ ...visionVariants,
+ {...magicTouchEntry,catalogAssets:singleAsset(MEDIAPIPE_VISION_MODELS.interactive.url)},
+ {...languageDetectionEntry,catalogAssets:singleAsset(LANGUAGE_DETECTOR_MODEL.url)},
+ bonsaiCandidate,
+]
 export default function App() {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [selectedTask,setSelectedTask]=useState<ModelTask|undefined>()
-  const selectWorkspace=(id:string|null,task?:ModelTask)=>{setSelectedId(id);setSelectedTask(task)}
-  useLayoutEffect(()=>{ window.scrollTo({top:0,behavior:'instant'}) },[selectedId])
-  const workspace = selectedId && pipelineWorkspaces[selectedId as keyof typeof pipelineWorkspaces]
-  if (workspace) {
-    const {Panel,title,guide} = workspace
-    return <div className="app-shell min-h-screen">
-      <LabHeader view="workbench" pipeline onNavigate={()=>setSelectedId(null)}/>
-      <main className="pipeline-workspace">
-        <button className="lab-back" onClick={()=>setSelectedId(null)}>← Back to model list</button>
-        <div className="page-heading"><h1>{title}</h1></div>
-        {guide && <div className="next-step"><span className="next-step__label">How to use</span><p>{guide}</p></div>}
-        <div className="pipeline-panel"><Panel initialPreset={pipelinePreset(selectedId!,selectedTask)}/></div>
-      </main>
-    </div>
-  }
-  return <ModelRunner adapters={adapters} selectedId={selectedId} onSelect={selectWorkspace}/>
+ return <ModelRunner adapters={adapters} renderPipeline={adapter=>{
+   const workspace=pipelineWorkspaces[(adapter.catalogVariant?.parentId??adapter.modelId) as keyof typeof pipelineWorkspaces]
+   if(!workspace||adapter.disabled)return null
+   const {Panel}=workspace
+   return <Panel key={adapter.catalogVariant?.parentId==='mediapipe-vision-local'?'mediapipe-vision-local':adapter.modelId} initialPreset={adapter.catalogVariant?.preset}/>
+ }}/>
 }

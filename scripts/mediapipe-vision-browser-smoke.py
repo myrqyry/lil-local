@@ -145,11 +145,11 @@ def main():
         '''})
         browser.send('Page.navigate', {'url':URL})
         until(lambda: browser.eval(
-          '!!document.querySelector(\'button[aria-label="Open Live Vision · Ten Local Processors"]\')'),
+          '!!document.querySelector(\'button[aria-label="Open Face Landmarker"]\')'),
           'new Vision model card', 40)
         assert not any(name in u for u in browser.resources for name in ('face_landmarker.task', 'gesture_recognizer.task', 'pose_landmarker_lite.task', 'efficientdet_lite0.tflite', 'efficientnet_lite0.tflite', 'holistic_landmarker.task', 'deeplab_v3.tflite', 'blaze_face_short_range.tflite')), 'Early weights fetch'
-        assert browser.click('Open Live Vision · Ten Local Processors')
-        until(lambda: browser.eval('!!document.querySelector(\'#vision-task\')'),
+        assert browser.click('Open Face Landmarker')
+        until(lambda: browser.eval('!!document.querySelector(\'input[aria-label="Image for local vision analysis"]\')'),
               'reusable playground panel')
         assert browser.status() == 'Camera off'
         assert browser.click('Start local vision')
@@ -158,11 +158,8 @@ def main():
         assert any('vision_wasm_internal.wasm' in u for u in browser.resources), 'Matching WASM not loaded'
         print('FACE',browser.status(),flush=True)
         browser.stop()
-        assert browser.eval("""(() => {
-          const select=document.querySelector('#vision-task');
-          select.value='gesture'; select.dispatchEvent(new Event('change',{bubbles:true}));
-          return select.value;
-        })()""") == 'gesture'
+        assert browser.click('Open Gesture Recognizer')
+        until(lambda: browser.eval("document.querySelector('#model-tool h1')?.textContent")=='Gesture Recognizer', 'selected model tool')
         assert browser.click('Start local vision')
         browser.wait_running('gesture')
         assert any('gesture_recognizer.task' in u for u in browser.resources), 'Gesture asset not loaded'
@@ -179,11 +176,8 @@ def main():
         expected_digest='884e822bf3f1585fdfdf1f36c06c47ceec3d745757cc14abac9cacf45353de63'
         assert hashlib.sha256(pose_image.read_bytes()).hexdigest() == expected_digest, 'Upstream pose test photo changed'
 
-        assert browser.eval("""(() => {
-          const select=document.querySelector('#vision-task');
-          select.value='pose';select.dispatchEvent(new Event('change',{bubbles:true}));
-          return select.value;
-        })()""") == 'pose'
+        assert browser.click('Open Pose Landmarker')
+        until(lambda: browser.eval("document.querySelector('#model-tool h1')?.textContent")=='Pose Landmarker', 'selected model tool')
         doc=browser.send('DOM.getDocument')
         node=browser.send('DOM.querySelector',{
           'nodeId':doc['root']['nodeId'],
@@ -228,11 +222,8 @@ def main():
         dog_digest='87295aa79a9e285f86a94c58230c50401453dbc8cca946d544ce0e3de3f71cf7'
         assert hashlib.sha256(dog_image.read_bytes()).hexdigest() == dog_digest, 'Upstream dog photo changed'
 
-        assert browser.eval("""(() => {
-          const select=document.querySelector('#vision-task');
-          select.value='object';select.dispatchEvent(new Event('change',{bubbles:true}));
-          return select.value;
-        })()""") == 'object'
+        assert browser.click('Open EfficientDet-Lite0')
+        until(lambda: browser.eval("document.querySelector('#model-tool h1')?.textContent")=='EfficientDet-Lite0', 'selected model tool')
         dog_dom=browser.send('DOM.getDocument')
         dog_node=browser.send('DOM.querySelector',{
           'nodeId':dog_dom['root']['nodeId'],
@@ -267,11 +258,8 @@ def main():
 
         # Whole-image category classification is distinct from bounding-box detection.
         # Reuse the same SHA-verified upstream dog image, without opening the camera.
-        assert browser.eval("""(() => {
-          const select=document.querySelector('#vision-task');
-          select.value='classifier';select.dispatchEvent(new Event('change',{bubbles:true}));
-          return select.value;
-        })()""") == 'classifier'
+        assert browser.click('Open EfficientNet-Lite0')
+        until(lambda: browser.eval("document.querySelector('#model-tool h1')?.textContent")=='EfficientNet-Lite0', 'selected model tool')
         assert browser.click('Analyze selected image locally')
         until(lambda: browser.status()=='Image analyzed locally' or
               bool(browser.eval("document.querySelector('[role=alert]')?.textContent")),
@@ -298,11 +286,8 @@ def main():
         # One actual native holistic session (face + pose + both-hand channels).
         # Use the upstream human image, independently pinned above, and no
         # camera permission until the separate VIDEO test.
-        assert browser.eval("""(() => {
-          const select=document.querySelector('#vision-task');
-          select.value='holistic';select.dispatchEvent(new Event('change',{bubbles:true}));
-          return select.value;
-        })()""") == 'holistic'
+        assert browser.click('Open Holistic Landmarker')
+        until(lambda: browser.eval("document.querySelector('#model-tool h1')?.textContent")=='Holistic Landmarker', 'selected model tool')
         holistic_dom=browser.send('DOM.getDocument')
         holistic_node=browser.send('DOM.querySelector',{
           'nodeId':holistic_dom['root']['nodeId'],
@@ -345,11 +330,8 @@ def main():
 
         # Semantic segmentation returns per-pixel class IDs, not one object
         # bounding box nor a SAM foreground/alpha mask.
-        assert browser.eval("""(() => {
-          const select=document.querySelector('#vision-task');
-          select.value='semantic';select.dispatchEvent(new Event('change',{bubbles:true}));
-          return select.value;
-        })()""") == 'semantic'
+        assert browser.click('Open DeepLab V3')
+        until(lambda: browser.eval("document.querySelector('#model-tool h1')?.textContent")=='DeepLab V3', 'selected model tool')
         seg_doc=browser.send('DOM.getDocument')
         seg_node=browser.send('DOM.querySelector',{
           'nodeId':seg_doc['root']['nodeId'],
@@ -407,11 +389,8 @@ def main():
             face_image.write_bytes(response.read())
         assert hashlib.sha256(face_image.read_bytes()).hexdigest()==(
             '75171e877e92b7a126cca2e7a388fc430225e07e9cd2e9e801eaa67ea6d7f4d9')
-        assert browser.eval("""(() => {
-          const select=document.querySelector('#vision-task');
-          select.value='blazeFace';select.dispatchEvent(new Event('change',{bubbles:true}));
-          return select.value;
-        })()""") == 'blazeFace'
+        assert browser.click('Open BlazeFace')
+        until(lambda: browser.eval("document.querySelector('#model-tool h1')?.textContent")=='BlazeFace', 'selected model tool')
         blaze_dom=browser.send('DOM.getDocument')
         blaze_node=browser.send('DOM.querySelector',{
           'nodeId':blaze_dom['root']['nodeId'],

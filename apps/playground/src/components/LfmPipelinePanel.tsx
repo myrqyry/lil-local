@@ -258,13 +258,13 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
             </div>
           )}
         </div>
-        <select
+        {!initialPreset && <select
           className="rounded-lg border border-outline bg-surface-container px-2 py-1 text-xs text-on-surface"
           value={modelId}
           onChange={e => handleModelChange(e.target.value)}
         >
           {MODELS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
-        </select>
+        </select>}
       </div>
 
       <div className="flex flex-wrap gap-2">

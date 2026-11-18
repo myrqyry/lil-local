@@ -220,10 +220,10 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
       <p>{stage==='ready' ? 'Enter a prompt'+(model.multimodal?' or attach an image or WAV file':'')+', then generate locally.'
         :stage==='generating'?'Generating your response. Cancel if needed.'
         :stage==='loading'?'Loading model weights. Wait for the ready status.'
-        :'Choose a model variant and select Download & load locally, or supply your own model file.'}</p>
+        :'Select Download & load locally, or supply your own model file.'}</p>
     </div>
-    <p className="text-xs text-on-surface-variant">Full E2B supports text, image and WAV audio. Smaller E2B/E4B variants are text-only. Chat stays in memory on this device.</p>
-    <label className="block text-xs text-on-surface-variant">
+    <p className="text-xs text-on-surface-variant">{initialPreset ? (model.multimodal?'Text, image and WAV audio.':'Text only.') : 'Full E2B supports text, image and WAV audio. Smaller E2B/E4B variants are text-only.'} Chat stays in memory on this device.</p>
+    {!initialPreset && <label className="block text-xs text-on-surface-variant">
       Model
       <select aria-label="Gemma model" value={modelId}
         onChange={event => {
@@ -235,7 +235,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         className="mt-1 w-full rounded-lg border border-outline bg-surface-container px-3 py-2 text-on-surface">
         {MODELS.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>
-    </label>
+    </label>}
     <label className="block text-xs text-on-surface-variant">
       Optional local LiteRT-LM model file (otherwise use the pinned official model)
       <input key={modelId} type="file" accept=".litertlm" aria-label="Gemma local model file"
@@ -268,7 +268,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
     </div>
     {error && <p role="alert" className="text-sm text-error">{error}</p>}
     <div className="flex flex-wrap items-center gap-4">
-      <button type="button" aria-label="New Gemma chat"
+      <button hidden={!!initialPreset && stage!=='ready'} type="button" aria-label="New Gemma chat"
         disabled={stage !== 'ready'}
         onClick={newChat}
         className="rounded-full border border-outline px-4 py-2 text-xs text-on-surface disabled:opacity-50">
@@ -291,7 +291,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         </label>
       </details>
     </div>
-    <div aria-label="Gemma chat history" className="space-y-2">
+    <div hidden={!turns.length&&!activeQuestion} aria-label="Gemma chat history" className="space-y-2">
       {(activeQuestion ? turns : turns.slice(0, -1)).map((turn, index) => (
         <div key={index} className="rounded-lg border border-outline-variant p-3 text-sm text-on-surface">
           <span className="font-semibold">{turn.role === 'user' ? 'You' : 'Gemma'}:</span> {turn.text}

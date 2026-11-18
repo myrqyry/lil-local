@@ -14,3 +14,13 @@ describe('existing live vision workbench exposes conditioning models',()=>{
   expect(html).toContain('session memory only')
  })
 })
+
+
+it('integrated depth tool has no duplicate model selector or empty experiment area',()=>{
+ const html=renderToStaticMarkup(<MediaPipeVisionPanel initialPreset="depthV2"/>)
+ expect(html).not.toContain('id="vision-task"')
+ expect(html).toContain('Depth execution backend')
+ expect(html).toContain('<video hidden=""')
+ expect(html).not.toContain('Still-image experiment workbench')
+ expect(html).not.toContain('No inference results')
+})

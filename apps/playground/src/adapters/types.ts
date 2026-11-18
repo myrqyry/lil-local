@@ -1,3 +1,5 @@
+import type {ModelTask} from '../catalogNavigation'
+
 export interface TensorSpec {
   name: string
   dtype: 'float32' | 'int32' | 'int8' | 'uint8' | 'string'
@@ -75,6 +77,9 @@ export interface ModelAdapter {
   /** Persisted qualification evidence. Omitted adapters are treated as `registered`. */
   verification?: ModelVerification
   isPipeline?: true
+  /** UI entry for a particular model in a shared workspace; never changes inference/cache identity. */
+  catalogVariant?: { parentId: string; preset: string; tasks: ModelTask[] }
+  catalogAssets?: { label: string; path: string }[]
   /** ponytail: no browser-fetchable .tflite yet (verify via HEAD 200 CORS *). UI disables the entry. */
   disabled?: boolean
   /** Browser backend required by measured correctness evidence for the main graph. */

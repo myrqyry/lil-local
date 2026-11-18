@@ -26,14 +26,14 @@ const PLAYGROUND_QWEN_VARIANTS = (
   Object.keys(PLAYGROUND_QWEN_VARIANT_LABELS) as PlaygroundQwenVariant[]
 ).map(id => ({ id, label: PLAYGROUND_QWEN_VARIANT_LABELS[id] }))
 
-export function Qwen3TtsPanel() {
+export function Qwen3TtsPanel({initialPreset}: {initialPreset?:string} = {}) {
   const [text, setText] = useState('Hello, welcome to my world.')
   const [generating, setGenerating] = useState(false)
   const [progress, setProgress] = useState('')
   const [audioUrl, setAudioUrl] = useState<string | null>(null)
   const [status, setStatus] = useState('Not loaded')
   const [error, setError] = useState<string | null>(null)
-  const [variantId, setVariantId] = useState<PlaygroundQwenVariant>('fp32')
+  const [variantId, setVariantId] = useState<PlaygroundQwenVariant>(()=>PLAYGROUND_QWEN_VARIANTS.find(v=>v.id===initialPreset)?.id??'fp32')
   const [cfg, setCfg] = useState<QwenTtsConfig>({
     temperature: 0.85,
     topK: 25,
@@ -135,7 +135,7 @@ export function Qwen3TtsPanel() {
       <div className="flex items-center justify-between">
         <div className="text-sm text-on-surface-variant">Status: {status}</div>
         <div className="flex flex-wrap gap-2">
-          <select
+          {!initialPreset && <select
             aria-label="Qwen3-TTS graph set"
             className="rounded-lg border border-outline bg-surface-container px-2 py-1 text-xs text-on-surface"
             value={variantId}
@@ -145,7 +145,7 @@ export function Qwen3TtsPanel() {
             {PLAYGROUND_QWEN_VARIANTS.map(variant => (
               <option key={variant.id} value={variant.id}>{variant.label}</option>
             ))}
-          </select>
+          </select>}
           <select
             className="rounded-lg border border-outline bg-surface-container px-2 py-1 text-xs text-on-surface"
             value={cfg.language}

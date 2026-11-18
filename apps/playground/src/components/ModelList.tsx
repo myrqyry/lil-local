@@ -20,7 +20,7 @@ import {
   SubtitleRegular,
 } from '@mingcute/react/core-regular'
 import type { ModelAdapter } from '../adapters/types'
-import { modelFamily, modelTasks, catalogTitle, TASK_GROUPS, sortCatalog, type ModelFamily, type ModelTask } from '../catalogNavigation'
+import { modelFamily, modelTasks, catalogTitle, modelFileLinks, TASK_GROUPS, sortCatalog, type ModelFamily, type ModelTask } from '../catalogNavigation'
 
 interface StoredModelSummary {
   bytes: number
@@ -42,6 +42,7 @@ interface ModelListProps {
   loadedModelId?: string | null
   storedModels?: ReadonlyMap<string, StoredModelSummary>
   searching?: boolean
+  modelBase?:string
   favorites: ReadonlySet<string>
   onToggleFavorite: (id: string) => void
 }
@@ -157,13 +158,12 @@ export default function ModelList({
   selectedModelId,
   loadedModelId,
   storedModels = new Map(),
-  favorites, onToggleFavorite,
+  favorites, onToggleFavorite, modelBase='./',
 }: ModelListProps) {
   const [activeFilter, setActiveFilter] = useState<ModelFilter>('All')
   const [task,setTask] = useState<ModelTask | ''>('')
   const tasksById = useMemo(()=>new Map(adapters.map(a=>[a.modelId,modelTasks(a)])),[adapters])
   const availableTasks = useMemo(()=>new Set([...tasksById.values()].flat()),[tasksById])
-  const quickTasks: ModelTask[] = ['Transcribe speech','Synthesize speech','Chat & generate text','Detect objects','Segment images','Estimate depth','Read text in images']
 
 
   const families = useMemo(
@@ -180,20 +180,14 @@ export default function ModelList({
 
   return (
     <div>
-      <section className="task-picker" aria-label="Choose a task">
-        <div className="task-picker__heading"><label htmlFor="catalog-task">What do you want to do?</label>
-          <select id="catalog-task" value={task} onChange={e=>setTask(e.target.value as ModelTask|'')} className="neo-select px-3 py-2">
-            <option value="">Any task</option>
-            {TASK_GROUPS.map(group=><optgroup key={group.label} label={group.label}>
-              {group.tasks.filter(t=>availableTasks.has(t)||task===t).map(t=><option key={t} value={t}>{t}</option>)}
-            </optgroup>)}
-          </select>
-        </div>
-        <div className="task-choices">
-          {quickTasks.filter(t=>availableTasks.has(t)).map(t=><button type="button" key={t} aria-pressed={task===t}
-            className="filter-chip" onClick={()=>setTask(task===t?'':t)}>{t}</button>)}
-        </div>
-      </section>
+      <div className="catalog-task-row"><label htmlFor="catalog-task">Task</label>
+        <select id="catalog-task" aria-label="What do you want to do?" value={task} onChange={e=>setTask(e.target.value as ModelTask|'')} className="neo-select">
+          <option value="">All tasks</option>
+          {TASK_GROUPS.map(group=><optgroup key={group.label} label={group.label}>
+            {group.tasks.filter(t=>availableTasks.has(t)||task===t).map(t=><option key={t} value={t}>{t}</option>)}
+          </optgroup>)}
+        </select>
+      </div>
       <div className="catalog-filters" aria-label="Filter models">
         {FILTER_ORDER.map(filter=>(
           <button key={filter} type="button" aria-label={FILTER_LABELS[filter]}
@@ -245,83 +239,34 @@ export default function ModelList({
               ? 'Loaded'
               : stored
                 ? `${formatBytes(stored.bytes)} local`
-                : isSelected
-                  ? 'Selected'
-                  : null
+                : null
 
+          const files=modelFileLinks(adapter,modelBase,typeof window==='undefined'?'http://localhost/':window.location.href)
           return (
-            <article
-              key={adapter.modelId}
-              className={`model-card ${FAMILY_CLASS[family]} ${isSelected ? 'model-card--selected' : ''}`}
-            >
-              <button type="button" className="model-card__favorite" aria-pressed={favorites.has(adapter.modelId)}
-                aria-label={`${favorites.has(adapter.modelId)?'Unfavorite':'Favorite'} ${adapter.metadata.name}`}
-                onClick={()=>onToggleFavorite(adapter.modelId)} title="Favorite model">{favorites.has(adapter.modelId)?'★':'☆'}</button>
-
-              <span
-                className="model-card__notch model-card__notch--type"
-                aria-hidden="true"
-              >
-                <FamilyGlyph adapter={adapter} family={family} className="h-3.5 w-3.5" />
-              </span>
-
-              <button
-                type="button"
-                onClick={handleCornerAction}
-                disabled={isUnavailable || isLoading || !!disabled}
-                aria-label={cornerActionLabel}
-                title={cornerActionLabel}
-                className="model-card__notch model-card__notch--action"
-              >
-                {isLoading ? (
-                  <Loading3Regular className="h-3.5 w-3.5 animate-spin" />
-                ) : adapter.isPipeline ? (
-                  <ArrowRightUpRegular className="h-3.5 w-3.5" />
-                ) : isLoaded ? (
-                  <PowerRegular className="h-3.5 w-3.5" />
-                ) : !stored ? (
-                  <Download2Regular className="h-3.5 w-3.5" />
-                ) : (
-                  <PlayRegular className="h-3.5 w-3.5" />
-                )}
-                <span>{isUnavailable?'Unavailable':isLoading?'Loading':adapter.isPipeline?'Open':isLoaded?'Unload':stored?'Load':'Download'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelect(adapter,task||undefined)}
-                aria-label={`${adapter.metadata.name}. ${isUnavailable ? 'Unavailable for execution; ' : ''}${verificationStatus ? 'Verification: ' + verificationStatus + '. ' : ''}Select to inspect details.`}
-                title={`${isUnavailable ? 'Unavailable for execution · ' : ''}${verificationStatus ? 'Verification: ' + verificationStatus : 'Inspect model details'}`}
-                className={`model-card__body block w-full flex-1 text-left ${isLoading ? 'pb-10' : 'pb-2.5'}`}
-              >
-
-                <p className="model-card__title break-words text-[15px] font-semibold leading-[1.2] text-on-surface">
-                  {catalogTitle(adapter)}
-                </p>
-                <div className="model-card__tasks">
-                  {(tasksById.get(adapter.modelId)??[]).map(t=><span key={t}>{t}</span>)}
-                </div>
-                {(status || verificationStatus) && <div className="model-card__status text-[11px]">
-                  {status && <span className={isLoaded?'text-tertiary':'text-on-surface-variant'}>{status}</span>}
-                  {verificationStatus && !isUnavailable && <span className="text-on-surface-muted">{verificationStatus}</span>}
-                </div>}
-              </button>
-
-              {stored && !isLoaded && !isLoading && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveStored(adapter.modelId)}
-                  disabled={storageBusy || disabled}
-                  aria-label={`Remove downloaded files for ${adapter.metadata.name}`}
-                  title="Remove downloaded files"
-                  className="absolute bottom-2 right-2 z-10 inline-flex h-6 w-6 items-center justify-center rounded-full text-on-surface-muted transition-transform hover:scale-110 hover:bg-error-container/25 hover:text-error active:scale-90 disabled:opacity-40"
-                >
-                  <Delete2Regular className="h-3.5 w-3.5" />
+            <article key={adapter.modelId} className={`model-card compact-model ${FAMILY_CLASS[family]} ${isSelected?'model-card--selected':''}`}>
+              <div className="compact-model__main">
+                <span className="compact-model__icon" aria-hidden="true"><FamilyGlyph adapter={adapter} family={family} className="h-4 w-4"/></span>
+                <button type="button" className="compact-model__name" title={adapter.metadata.name} onClick={()=>onSelect(adapter,task||undefined)} aria-pressed={isSelected} disabled={disabled}
+                  aria-label={`${adapter.metadata.name}. ${isUnavailable?'Unavailable for execution; ':''}Select to inspect details.`}>
+                  <span>{catalogTitle(adapter)}</span>
+                  <span className="compact-model__tags">{(tasksById.get(adapter.modelId)??[]).join(' · ')}</span>
                 </button>
-              )}
-
+                <button type="button" className="compact-favorite" aria-pressed={favorites.has(adapter.modelId)}
+                  aria-label={`${favorites.has(adapter.modelId)?'Unfavorite':'Favorite'} ${adapter.metadata.name}`}
+                  onClick={()=>onToggleFavorite(adapter.modelId)}>{favorites.has(adapter.modelId)?'★':'☆'}</button>
+                <button type="button" className="neo-button compact-control compact-action" onClick={handleCornerAction}
+                  aria-label={cornerActionLabel} disabled={isUnavailable||isLoading||!!disabled}>
+                  {isLoading?'Loading':isUnavailable?'Unavailable':adapter.isPipeline?'Open':isLoaded?'Unload':stored?'Load':'Download'}
+                </button>
+              </div>
+              {(files.length>0||status||verificationStatus||stored&&!isLoaded)&&<div className="compact-model__meta">
+                {files.map(file=><a key={file.url} href={file.url} target="_blank" rel="noreferrer" className="asset-link">{file.label}</a>)}
+                {status&&<span>{status}</span>}
+                {verificationStatus&&!isUnavailable&&<span>{verificationStatus}</span>}
+                {stored&&!isLoaded&&!isLoading&&<button className="text-error" disabled={storageBusy||disabled} aria-label={`Remove downloaded files for ${adapter.metadata.name}`} onClick={()=>onRemoveStored(adapter.modelId)}>Remove</button>}
+              </div>}
               {isLoading && downloadProgress && (
-                <div className="absolute inset-x-2.5 bottom-1.5">
+                <div className="compact-progress">
                   <div className="mb-1 flex items-center justify-between gap-2 text-[10px] text-on-surface-muted">
                     <span>{progressPercent(downloadProgress)}%</span>
                     <span>
