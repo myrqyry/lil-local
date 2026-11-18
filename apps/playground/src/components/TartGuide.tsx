@@ -42,7 +42,7 @@ export default function TartGuide({ guide, onRunPreflight }: TartGuideProps) {
 
         <div className="min-w-0 flex-1" aria-live="polite">
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-on-surface-muted">
+            <p className="text-[11px] font-semibold text-on-surface-muted">
               {guide.kicker}
             </p>
             <h2 className="text-[15px] font-semibold text-on-surface">{guide.title}</h2>

@@ -178,7 +178,8 @@ describe('workspace package boundaries', () => {
     expect(modelRunner).toContain('removeOrphanedModel(modelId, modelBase)')
     expect(modelRunner).toContain('removeStoredModel(modelId, modelBase)')
     const orphanRow = modelRunner.slice(modelRunner.indexOf('orphanedModels.length > 0'))
-    expect(orphanRow).toContain('handleRemoveOrphaned(model.modelId)')
+    expect(orphanRow).toContain("setPendingRemoval({kind:'orphan',id:model.modelId})")
+    expect(orphanRow).toContain("request.kind==='orphan' && request.id) void handleRemoveOrphaned(request.id)")
     expect(orphanRow).not.toContain('handleRemoveStored(model.modelId)')
 
     const lfmPanel = await text('apps/playground/src/components/LfmPipelinePanel.tsx')

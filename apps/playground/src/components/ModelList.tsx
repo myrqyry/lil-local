@@ -20,6 +20,7 @@ import {
   SubtitleRegular,
 } from '@mingcute/react/core-regular'
 import type { ModelAdapter } from '../adapters/types'
+import { MODEL_FAMILIES, modelFamily, sortCatalog, type ModelFamily } from '../catalogNavigation'
 
 interface StoredModelSummary {
   bytes: number
@@ -41,38 +42,19 @@ interface ModelListProps {
   loadedModelId?: string | null
   storedModels?: ReadonlyMap<string, StoredModelSummary>
   searching?: boolean
+  favorites: ReadonlySet<string>
+  onToggleFavorite: (id: string) => void
 }
 
-const FAMILY_ORDER = ['Pipelines', 'Language', 'Speech & audio', 'Vision & image', 'Other'] as const
-type ModelFamily = typeof FAMILY_ORDER[number]
-type ModelFilter = 'All' | 'Downloaded' | ModelFamily
-
-const FILTER_ORDER: ModelFilter[] = ['All', 'Downloaded', ...FAMILY_ORDER]
-
-const FILTER_LABELS: Record<ModelFilter, string> = {
-  All: 'All models',
-  Downloaded: 'Downloaded',
-  Pipelines: 'Pipelines',
-  Language: 'Language',
-  'Speech & audio': 'Audio',
-  'Vision & image': 'Vision',
-  Other: 'Other',
+const FAMILY_ORDER = MODEL_FAMILIES
+type ModelFilter = 'All' | 'Favorites' | 'Downloaded' | 'Pipelines' | ModelFamily
+const FILTER_ORDER: ModelFilter[] = ['All','Favorites','Downloaded', ...FAMILY_ORDER, 'Pipelines']
+const FILTER_LABELS: Record<ModelFilter,string> = {
+  All:'All models', Favorites:'Favorites', Downloaded:'Downloaded', Pipelines:'Pipelines',
+  Language:'Language', 'Speech & audio':'Audio', 'Vision & image':'Vision', Other:'Other',
 }
-
-const FAMILY_CLASS: Record<ModelFamily, string> = {
-  Pipelines: 'model-card--pipeline',
-  Language: 'model-card--language',
-  'Speech & audio': 'model-card--audio',
-  'Vision & image': 'model-card--vision',
-  Other: 'model-card--other',
-}
-
-const FILTER_COLOR_CLASS: Record<ModelFamily, string> = {
-  Pipelines: 'text-type-pipeline',
-  Language: 'text-type-language',
-  'Speech & audio': 'text-type-audio',
-  'Vision & image': 'text-type-vision',
-  Other: 'text-type-other',
+const FAMILY_CLASS: Record<ModelFamily,string> = {
+  Language:'model-card--language', 'Speech & audio':'model-card--audio', 'Vision & image':'model-card--vision', Other:'model-card--other',
 }
 
 function formatBytes(bytes: number): string {
@@ -90,30 +72,6 @@ function progressPercent(progress: { loadedBytes: number; totalBytes?: number } 
 
 function hasAny(tags: Set<string>, values: readonly string[]): boolean {
   return values.some((value) => tags.has(value))
-}
-
-function familyFor(adapter: ModelAdapter): ModelFamily {
-  if (adapter.isPipeline) return 'Pipelines'
-
-  const tags = new Set(adapter.metadata.tags.map((tag) => tag.toLowerCase()))
-  const searchable = `${adapter.metadata.name} ${adapter.metadata.description}`.toLowerCase()
-
-  if (
-    hasAny(tags, ['audio', 'speech', 'tts', 'asr', 'music', 'codec', 'voice']) ||
-    /wav2vec|whisper|speech|audio|music|voice|tts|asr/.test(searchable)
-  ) return 'Speech & audio'
-
-  if (
-    hasAny(tags, ['vision', 'image', 'ocr', 'segmentation', 'detection', 'depth', 'pose', 'restoration']) ||
-    /image|vision|ocr|segment|detect|depth|pose|clipseg|sam|yolo/.test(searchable)
-  ) return 'Vision & image'
-
-  if (
-    hasAny(tags, ['llm', 'text', 'retrieval', 'encoder', 'embedding', 'classification', 'reranker']) ||
-    /text|language|embed|encoder|rerank|colbert|llm/.test(searchable)
-  ) return 'Language'
-
-  return 'Other'
 }
 
 function producesImage(adapter: ModelAdapter): boolean {
@@ -173,7 +131,6 @@ function FamilyGlyph({
   family: ModelFamily
   className?: string
 }) {
-  if (family === 'Pipelines') return <RouteRegular className={className} />
   if (family === 'Language') return <Message1Regular className={className} />
   if (family === 'Speech & audio') return <AudioGlyph adapter={adapter} className={className} />
   if (family === 'Vision & image') {
@@ -187,6 +144,8 @@ function FamilyGlyph({
 function FilterGlyph({ filter, className = '' }: { filter: ModelFilter; className?: string }) {
   if (filter === 'All') return <Grid2Regular className={className} />
   if (filter === 'Downloaded') return <Download2Regular className={className} />
+  if (filter === 'Favorites') return <span aria-hidden className={className}>★</span>
+  if (filter === 'Pipelines') return <RouteRegular className={className} />
   return <FamilyGlyph family={filter as ModelFamily} className={className} />
 }
 
@@ -205,86 +164,53 @@ export default function ModelList({
   loadedModelId,
   storedModels = new Map(),
   searching = false,
+  favorites, onToggleFavorite,
 }: ModelListProps) {
   const [activeFilter, setActiveFilter] = useState<ModelFilter>('All')
 
   const families = useMemo(
-    () => new Map(adapters.map((adapter) => [adapter.modelId, familyFor(adapter)])),
+    () => new Map(adapters.map((adapter) => [adapter.modelId, modelFamily(adapter)])),
     [adapters],
   )
 
   const counts = useMemo(() => {
     const next = new Map<ModelFilter, number>()
     next.set('All', adapters.length)
+    next.set('Favorites', adapters.filter(adapter=>favorites.has(adapter.modelId)).length)
+    next.set('Pipelines', adapters.filter(adapter=>adapter.isPipeline).length)
     next.set('Downloaded', adapters.filter((adapter) => storedModels.has(adapter.modelId)).length)
     for (const family of FAMILY_ORDER) {
       next.set(family, adapters.filter((adapter) => families.get(adapter.modelId) === family).length)
     }
     return next
-  }, [adapters, families, storedModels])
+  }, [adapters, families, storedModels, favorites])
 
   const visibleItems = useMemo(() => {
-    const source = searching || activeFilter === 'All'
-      ? adapters
-      : activeFilter === 'Downloaded'
-        ? adapters.filter((adapter) => storedModels.has(adapter.modelId))
-        : adapters.filter((adapter) => families.get(adapter.modelId) === activeFilter)
-
-    const sourceIndex = new Map(source.map((adapter, index) => [adapter.modelId, index]))
-    const priority = (adapter: ModelAdapter) => {
-      if (adapter.modelId === loadedModelId) return 0
-      if (storedModels.has(adapter.modelId)) return 1
-      if (adapter.isPipeline) return 2
-      if (!adapter.disabled) return 3
-      return 4
-    }
-
-    return [...source].sort((a, b) =>
-      priority(a) - priority(b) ||
-      (sourceIndex.get(a.modelId) ?? 0) - (sourceIndex.get(b.modelId) ?? 0)
-    )
-  }, [activeFilter, adapters, families, loadedModelId, searching, storedModels])
+    const source = activeFilter === 'All' ? adapters
+      : activeFilter === 'Downloaded' ? adapters.filter(a=>storedModels.has(a.modelId))
+      : activeFilter === 'Favorites' ? adapters.filter(a=>favorites.has(a.modelId))
+      : activeFilter === 'Pipelines' ? adapters.filter(a=>a.isPipeline)
+      : adapters.filter(a=>families.get(a.modelId)===activeFilter)
+    return sortCatalog(source,loadedModelId,favorites,new Set(storedModels.keys()))
+  }, [activeFilter, adapters, families, loadedModelId, favorites, storedModels])
 
   return (
     <div>
-      <div className="mb-2 flex items-center gap-1 overflow-x-auto pb-0.5">
-        {FILTER_ORDER.map((filter) => {
-          const count = counts.get(filter) ?? 0
-          if (filter === 'Downloaded' && count === 0) return null
-
-          const active = !searching && activeFilter === filter
-          const family = FAMILY_ORDER.includes(filter as ModelFamily) ? filter as ModelFamily : null
-
-          return (
-            <button
-              key={filter}
-              type="button"
-              onClick={() => setActiveFilter(filter)}
-              aria-label={FILTER_LABELS[filter]}
-              title={FILTER_LABELS[filter]}
-              className={`filter-chip flex shrink-0 items-center gap-1.5 px-2.5 py-1.5 text-[13px] font-medium ${
-                active
-                  ? family
-                    ? `border-current bg-surface-container-high ${FILTER_COLOR_CLASS[family]}`
-                    : 'border-outline bg-surface-container-high text-on-surface'
-                  : family
-                    ? `border-transparent bg-surface-container-low/60 ${FILTER_COLOR_CLASS[family]} hover:bg-surface-container`
-                    : 'border-transparent bg-surface-container-low/60 text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-              }`}
-            >
-              <FilterGlyph filter={filter} className="h-[17px] w-[17px]" />
-              <span className="text-xs opacity-60">{count}</span>
-            </button>
-          )
-        })}
+      <div className="catalog-filters" aria-label="Filter models">
+        {FILTER_ORDER.map(filter=>(
+          <button key={filter} type="button" aria-label={FILTER_LABELS[filter]}
+            aria-pressed={activeFilter===filter} onClick={()=>setActiveFilter(filter)}
+            className="filter-chip">
+            <FilterGlyph filter={filter} className="h-4 w-4"/>
+            <span>{FILTER_LABELS[filter]}</span><small>{counts.get(filter)??0}</small>
+          </button>
+        ))}
       </div>
-
-      {searching && (
-        <p className="mb-2 text-[13px] text-on-surface-muted">
-          {visibleItems.length} {visibleItems.length === 1 ? 'match' : 'matches'} across all types
-        </p>
-      )}
-
+      <div className="catalog-count"><span>{visibleItems.length} {visibleItems.length===1?'model':'models'}{searching?' matching search':''}</span><span>Loaded and favorites first</span></div>
+      {visibleItems.length===0 && <div className="neo-empty-state p-8 text-center text-on-surface-variant">
+        <p>{activeFilter==='Favorites'?'Star models to keep them close.':activeFilter==='Downloaded'?'No catalog downloads match this view.':'No models match this view.'}</p>
+        <button type="button" className="neo-button mt-3 px-3 py-2" onClick={()=>setActiveFilter('All')}>View all models</button>
+      </div>}
       <div className="model-grid">
         {visibleItems.map((adapter) => {
           const family = families.get(adapter.modelId) ?? 'Other'
@@ -296,13 +222,9 @@ export default function ModelList({
           const verificationStatus = adapter.verification?.status?.replace(/-/g, ' ')
 
           const handleCornerAction = () => {
-            if (isUnavailable || isLoading) return
+            if (isUnavailable || isLoading || disabled) return
             if (adapter.isPipeline) {
               onOpenPipeline?.(adapter.modelId)
-              return
-            }
-            if (!stored) {
-              onLoad(adapter)
               return
             }
             if (isLoaded) onUnload(adapter)
@@ -313,10 +235,10 @@ export default function ModelList({
             ? `Open ${adapter.metadata.name}`
             : isLoading
               ? `Downloading ${adapter.metadata.name}`
-              : !stored
-                ? `Download ${adapter.metadata.name}`
-                : isLoaded
-                  ? `Unload ${adapter.metadata.name}`
+              : isLoaded
+                ? `Unload ${adapter.metadata.name}`
+                : !stored
+                  ? `Download ${adapter.metadata.name}`
                   : `Load ${adapter.metadata.name}`
 
           const status = isUnavailable
@@ -327,14 +249,16 @@ export default function ModelList({
                 ? `${formatBytes(stored.bytes)} local`
                 : isSelected
                   ? 'Selected'
-                  : null
+                  : adapter.isPipeline ? 'Open workspace' : 'Not downloaded'
 
           return (
             <article
               key={adapter.modelId}
               className={`model-card ${FAMILY_CLASS[family]} ${isSelected ? 'model-card--selected' : ''}`}
             >
-              <div className="model-card__rail" />
+              <button type="button" className="model-card__favorite" aria-pressed={favorites.has(adapter.modelId)}
+                aria-label={`${favorites.has(adapter.modelId)?'Unfavorite':'Favorite'} ${adapter.metadata.name}`}
+                onClick={()=>onToggleFavorite(adapter.modelId)} title="Favorite model">{favorites.has(adapter.modelId)?'★':'☆'}</button>
 
               <span
                 className="model-card__notch model-card__notch--type"
@@ -347,7 +271,7 @@ export default function ModelList({
               <button
                 type="button"
                 onClick={handleCornerAction}
-                disabled={isUnavailable || isLoading || (!!disabled && !adapter.isPipeline)}
+                disabled={isUnavailable || isLoading || !!disabled}
                 aria-label={cornerActionLabel}
                 title={cornerActionLabel}
                 className="model-card__notch model-card__notch--action"
@@ -356,10 +280,10 @@ export default function ModelList({
                   <Loading3Regular className="h-3.5 w-3.5 animate-spin" />
                 ) : adapter.isPipeline ? (
                   <ArrowRightUpRegular className="h-3.5 w-3.5" />
-                ) : !stored ? (
-                  <Download2Regular className="h-3.5 w-3.5" />
                 ) : isLoaded ? (
                   <PowerRegular className="h-3.5 w-3.5" />
+                ) : !stored ? (
+                  <Download2Regular className="h-3.5 w-3.5" />
                 ) : (
                   <PlayRegular className="h-3.5 w-3.5" />
                 )}
@@ -370,8 +294,9 @@ export default function ModelList({
                 onClick={() => onSelect(adapter)}
                 aria-label={`${adapter.metadata.name}. ${isUnavailable ? 'Unavailable for execution; ' : ''}${verificationStatus ? 'Verification: ' + verificationStatus + '. ' : ''}Select to inspect details.`}
                 title={`${isUnavailable ? 'Unavailable for execution · ' : ''}${verificationStatus ? 'Verification: ' + verificationStatus : 'Inspect model details'}`}
-                className={`block w-full flex-1 px-2.5 pt-11 text-left ${isLoading ? 'pb-10' : 'pb-2.5'}`}
+                className={`model-card__body block w-full flex-1 text-left ${isLoading ? 'pb-10' : 'pb-2.5'}`}
               >
+                <span className="model-card__eyebrow">{FILTER_LABELS[family]}{adapter.isPipeline ? ' · Workspace' : ''}</span>
                 <p className="model-card__title break-words text-[15px] font-semibold leading-[1.2] text-on-surface">
                   {adapter.metadata.name}
                 </p>

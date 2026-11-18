@@ -13,14 +13,14 @@ export default function OutputViewer({ outputs, outputTensors, outputSpecs }: Ou
   if (!outputs) {
     return (
       <div>
-        <h2 className="mb-2 text-sm font-semibold text-on-surface-variant uppercase tracking-wide">Outputs</h2>
+        <h2 className="mb-2 text-sm font-semibold text-on-surface-variant ">Outputs</h2>
         <p className="text-sm text-on-surface-variant">Run inference to see results</p>
       </div>
     )
   }
   return (
     <div>
-      <h2 className="mb-3 text-sm font-semibold text-on-surface-variant uppercase tracking-wide">Outputs</h2>
+      <h2 className="mb-3 text-sm font-semibold text-on-surface-variant ">Outputs</h2>
       {Object.entries(outputs).map(([key, value]) => {
         const raw = outputTensors?.[key]
         const spec = outputSpecs?.find(s => s.name === key)

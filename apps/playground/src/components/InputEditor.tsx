@@ -51,7 +51,7 @@ export default function InputEditor({ specs, onChange }: InputEditorProps) {
 
   return (
     <div>
-      <h2 className="mb-3 text-sm font-semibold text-on-surface-variant uppercase tracking-wide">Inputs</h2>
+      <h2 className="mb-3 text-sm font-semibold text-on-surface-variant ">Inputs</h2>
       {specs.map(spec => (
         <div key={spec.name} className="mb-4">
           <label className="mb-1 block text-sm font-semibold text-on-surface">

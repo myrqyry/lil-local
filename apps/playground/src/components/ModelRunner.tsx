@@ -20,6 +20,8 @@ import ImageInput from './ImageInput'
 import AudioInput from './AudioInput'
 import OutputViewer from './OutputViewer'
 import TartGuide from './TartGuide'
+import LabHeader, {type LabView} from './LabHeader'
+import { FAVORITES_KEY, readFavorites, toggleFavorite } from '../catalogNavigation'
 
 function isVisionSpec(spec: TensorSpec): boolean {
   const s = spec.shape
@@ -91,7 +93,15 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
   const [selectedAdapter, setSelectedAdapter] = useState<ModelAdapter | null>(null)
   const [inputValues, setInputValues] = useState<Record<string, unknown>>({})
   const [search, setSearch] = useState('')
-  const [communityOpen, setCommunityOpen] = useState(false)
+  const [view, setView] = useState<LabView>('library')
+  const [favoriteIds,setFavoriteIds] = useState<string[]>(()=> {
+    try { return readFavorites(localStorage.getItem(FAVORITES_KEY)) } catch { return [] }
+  })
+  const favorites = useMemo(()=>new Set(favoriteIds),[favoriteIds])
+  useEffect(()=>{try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(favoriteIds)) } catch { /* storage unavailable */ }},[favoriteIds])
+  const [pendingRemoval,setPendingRemoval] = useState<{kind:'all'|'stored'|'orphan',id?:string}|null>(null)
+  const navigate = (next:LabView) => {setView(next);setPendingRemoval(null);window.scrollTo({top:0,behavior:'instant'})}
+
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
   const [loadedModelId, setLoadedModelId] = useState<string | null>(null)
   const [storedModels, setStoredModels] = useState<StoredModelInfo[]>([])
@@ -114,12 +124,16 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
   }, [refreshStoredModels])
 
   const handleSelect = (adapter: ModelAdapter) => {
-    setSelectedAdapter((current) => current?.modelId === adapter.modelId ? null : adapter)
-    setInputValues({})
+    if (selectedAdapter?.modelId !== adapter.modelId) {
+      setSelectedAdapter(adapter)
+      setInputValues({})
+    }
+    navigate('workbench')
   }
 
   const handleLoad = async (adapter: ModelAdapter) => {
-    if (adapter.isPipeline || adapter.disabled) return
+    if (adapter.isPipeline || adapter.disabled || loading || storageBusy) return
+    navigate('workbench')
     setSelectedAdapter(adapter)
     setInputValues({})
     setDownloadingId(adapter.modelId)
@@ -185,6 +199,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
   const filtered = search
     ? adapters.filter(a =>
         a.metadata.name.toLowerCase().includes(search.toLowerCase()) ||
+        a.metadata.description.toLowerCase().includes(search.toLowerCase()) ||
         a.metadata.tags.some(t => t.toLowerCase().includes(search.toLowerCase())) ||
         a.modelId.toLowerCase().includes(search.toLowerCase())
       )
@@ -236,21 +251,26 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
   })
 
 
+  const activeName = loaded && loadedModelId ? adapters.find(a=>a.modelId===loadedModelId)?.metadata.name : undefined
+  const sessionLabel = loading ? (operation==='model-load'?'Loading model…':operation==='inference'?'Running inference…':'Checking runtime…') : activeName
   return (
-    <div className="app-shell min-h-screen bg-surface-dim">
-      <div
-        className="workspace-grid mx-auto grid w-full gap-4 px-3 py-2 md:px-4 lg:grid-cols-[minmax(32rem,42%)_minmax(0,1fr)] xl:px-5"
-        style={{ maxWidth: 1800 }}
-      >
-        <aside className="lg:sticky lg:top-2 lg:flex lg:h-[calc(100vh-1rem)] lg:min-h-0 lg:flex-col">
+    <div className="app-shell min-h-screen">
+      <LabHeader view={view} onNavigate={navigate} sessionLabel={sessionLabel} busy={loading}/>
+      <div className="lab-content">
+        <main hidden={view!=='workbench'} className="workbench-page">
+          <div className="page-heading">
+            <div><p className="page-kicker">Workbench</p><h1>{selectedAdapter?.metadata.name ?? 'Choose a model'}</h1>
+            <p>Inspect, run and verify the actual execution path.</p></div>
+            <button className="neo-button px-4 py-2" onClick={()=>navigate('library')}>← Model library</button>
+          </div>
           <TartGuide
             guide={tartGuide}
-            onRunPreflight={selectedLoaded ? () => void preflightModel() : undefined}
+            onRunPreflight={selectedLoaded && !loading ? () => void preflightModel() : undefined}
           />
 
-          <section className="neo-pod inference-pod mt-3 flex min-h-0 flex-1 flex-col overflow-hidden">
+          <section className="neo-pod inference-pod mt-3">
             <div className="pod-header px-4 py-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-on-surface-muted">Inference lab</p>
+              <p className="text-xs font-medium text-on-surface-muted">Model session</p>
               <div className="mt-0.5 flex items-center justify-between gap-2">
                 <h2 className="text-[15px] font-semibold text-on-surface">
                   {selectedAdapter ? selectedAdapter.metadata.name : 'No model selected'}
@@ -260,10 +280,11 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                     loaded
                   </span>
                 )}
+                {selectedLoaded && <button className="neo-button px-3 py-2 text-xs" disabled={loading || storageBusy} onClick={()=>void handleUnload()}>Unload model</button>}
               </div>
             </div>
 
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 [scrollbar-width:thin]">
+            <div className="workbench-sections space-y-4 p-4 sm:p-5">
               {selectedAdapter ? (
                 <>
                   <section>
@@ -321,14 +342,15 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                     </details>
                   </section>
 
-                  <section className="border-t border-outline-variant/60 pt-3">
+                  {!selectedAdapter.isPipeline && !selectedAdapter.disabled && <section className="border-t border-outline-variant/60 pt-3">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-muted">Test backend</p>
+                        <p className="text-xs font-semibold text-on-surface-muted">Test backend</p>
                         <p className="mt-0.5 text-[11px] text-on-surface-variant">Selection stays yours; verified graph pins stay visible.</p>
                       </div>
                     </div>
                     <select
+                      aria-label="Test backend" disabled={loading || storageBusy}
                       value={accelerator}
                       onChange={e => handleAcceleratorChange(e.target.value as Accelerator)}
                       className="neo-select mt-2 w-full px-3 py-2.5 text-sm text-on-surface"
@@ -348,8 +370,12 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                         </p>
                       </div>
                     )}
-                  </section>
+                  </section>}
 
+                  {activeName && !selectedLoaded && <div className="neo-well p-3 text-sm flex items-center justify-between gap-3">
+                    <span>{activeName} is still loaded.</span>
+                    <button className="neo-button px-3 py-2" onClick={()=>{const active=adapters.find(a=>a.modelId===loadedModelId);if(active)handleSelect(active)}}>Open loaded model</button>
+                  </div>}
                   {error && (
                     <div className="rounded-lg bg-error-container p-2.5 text-xs leading-relaxed text-on-error-container">
                       {error}
@@ -361,7 +387,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                       <section className="border-t border-outline-variant/60 pt-3">
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-muted">Inference workspace</p>
+                            <p className="text-xs font-semibold text-on-surface-muted">Inference workspace</p>
                             <p className="mt-0.5 text-[11px] text-on-surface-variant">
                               Real inputs and outputs live here in the inference panel.
                             </p>
@@ -371,6 +397,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                           </span>
                         </div>
 
+                        <div className="inference-io">
                         <div className="neo-well space-y-3 p-3">
                           {selectedAdapter.inputSpecs.some(isVisionSpec) && (
                             <ImageInput specs={selectedAdapter.inputSpecs} onChange={mergeInput} />
@@ -399,15 +426,16 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                           </button>
                         </div>
 
-                        <div className="neo-well mt-2 min-w-0 p-3">
+                        <div className="neo-well min-w-0 p-3">
                           <OutputViewer outputs={outputs} outputTensors={outputTensors} outputSpecs={outputSpecs} />
+                        </div>
                         </div>
                       </section>
 
                     <section className="border-t border-outline-variant/60 pt-3">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-muted">Runtime test</p>
+                          <p className="text-xs font-semibold text-on-surface-muted">Runtime test</p>
                           <p className="mt-0.5 text-[11px] text-on-surface-variant">
                             Main graph first; complete graph paths appear after real inference.
                           </p>
@@ -423,7 +451,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                       </div>
 
                       <div className="neo-well mt-2 p-3">
-                        <p className="text-[11px] uppercase tracking-wide text-on-surface-muted">Main graph</p>
+                        <p className="text-[11px] text-on-surface-muted">Main graph</p>
                         <p className="mt-1 text-[13px] font-semibold text-on-surface">
                           {(modelInfo?.requestedBackend ?? accelerator).toUpperCase()} → {(resolvedAccelerator ?? 'unknown').toUpperCase()}
                         </p>
@@ -510,13 +538,21 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                     <div className="space-y-2 rounded-lg border border-dashed border-outline-variant p-3 text-xs leading-relaxed text-on-surface-variant">
                       <p>This entry opens its own workspace. Select Open to inspect its actual capability and verification status.</p>
                       <button type="button"
+                        disabled={loading || storageBusy}
                         onClick={() => onSelect?.(selectedAdapter.modelId)}
                         className="expressive-secondary-button px-3 py-2 font-semibold text-on-surface"
                       >Open {selectedAdapter.metadata.name}</button>
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-dashed border-outline-variant p-3 text-xs leading-relaxed text-on-surface-variant">
-                      Download and load this model from its card to unlock preflight, inference, and runtime receipts.
+                    <div className="neo-well p-4 text-sm text-on-surface-variant">
+                      <p>{loading && downloadingId===selectedAdapter.modelId?'Preparing your model…':'Load this model to unlock inference and runtime evidence.'}</p>
+                      <button type="button" disabled={loading || storageBusy} onClick={()=>void handleLoad(selectedAdapter)}
+                        className="expressive-primary-button mt-3 px-4 py-2.5 text-on-primary">
+                        {storedModelMap.has(selectedAdapter.modelId)?'Load model':'Download & load'}
+                      </button>
+                      {loading && downloadingId===selectedAdapter.modelId && downloadProgress && <p className="mt-2" role="status">
+                        {formatBytes(downloadProgress.loadedBytes)}{downloadProgress.totalBytes?' / '+formatBytes(downloadProgress.totalBytes):''}
+                      </p>}
                     </div>
                   )}
 
@@ -530,142 +566,88 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                 </div>
               )}
 
+            </div>
+          </section>
+        </main>
+
+        <main hidden={view!=='library'} className="library-page">
+          <div className="page-heading library-heading">
+            <div><p className="page-kicker">Model library</p><h1>What will you run today?</h1>
+              <p>Discover a model, open its workspace, and see what works on your device.</p></div>
+            <div className="library-stats"><span><strong>{adapters.length}</strong> catalog models</span><span><strong>{favorites.size}</strong> favorites</span></div>
+          </div>
+          <div className="library-search"><input type="search" aria-label="Search models" placeholder="Search name, task, or model id…" value={search}
+            onChange={e=>setSearch(e.target.value)} className="neo-search w-full px-4 py-3"/>
+            {search && <button className="neo-button px-3 py-2" onClick={()=>setSearch('')}>Clear</button>}
+          </div>
+          <ModelList adapters={filtered} onSelect={handleSelect} onLoad={adapter=>void handleLoad(adapter)}
+            onUnload={adapter=>void handleUnload(adapter)} onOpenPipeline={modelId=>onSelect?.(modelId)}
+            onRemoveStored={id=>{navigate('storage');setPendingRemoval({kind:'stored',id})}}
+            disabled={loading || storageBusy} storageBusy={storageBusy} loadingModelId={downloadingId}
+            downloadProgress={downloadingId?downloadProgress:null} selectedModelId={selectedAdapter?.modelId??null}
+            loadedModelId={loaded?loadedModelId:null} storedModels={storedModelMap} searching={search.trim().length>0}
+            favorites={favorites} onToggleFavorite={id=>setFavoriteIds(ids=>toggleFavorite(ids,id))}/>
+        </main>
+
+        {view==='community' && <main>
+          <div className="page-heading"><div><p className="page-kicker">Discovery</p><h1>Explore community</h1><p>Find local models without downloading weights.</p></div></div>
+          <CommunityBrowser adapters={adapters} onInspect={adapter=>{setSearch('');handleSelect(adapter)}}/>
+        </main>}
+
+        {view==='storage' && <main>
+          <div className="page-heading"><div><p className="page-kicker">Device library</p><h1>Local storage</h1><p>Manage downloaded assets and the model source.</p></div></div>
+          <section className="storage-overview neo-pod p-4 sm:p-5">
+            <div className="storage-metrics">
+              <div><StorageRegular className="h-5 w-5 text-secondary"/><strong>{formatBytes(storedBytes)}</strong><span>Current model source</span></div>
+              <div><strong>{storedModels.length}</strong><span>Stored models</span></div>
+              <div><strong>{formatBytes(orphanedBytes)}</strong><span>Previous-source or unverified files</span></div>
+            </div>
+            <p className="my-4 text-xs text-on-surface-variant">This inventory covers the model-library cache. Other pipelines may keep their own files.</p>
+            {storedModels.length===0 && <p className="text-sm text-on-surface-muted">No downloads recorded for this model source.</p>}
+            {storedModels.map(model=><div className="storage-row" key={model.modelId}>
+              <span>{adapters.find(a=>a.modelId===model.modelId)?.metadata.name??model.modelId}<small>{formatBytes(model.bytes)} · {model.assets} assets</small></span>
+              <button className="neo-button p-2 text-error" disabled={storageBusy || loading} aria-label={'Remove '+model.modelId} onClick={()=>setPendingRemoval({kind:'stored',id:model.modelId})}><Delete2Regular className="h-4 w-4"/></button>
+            </div>)}
+            {orphanedModels.length > 0 && <div className="mt-4">
+              <h2 className="text-base font-semibold">Previous-source downloads</h2>
+              {orphanedModels.map(model=><div className="storage-row" key={model.modelId}>
+                <span>{model.modelId}<small>{formatBytes(model.bytes)}{model.unverified?' · Unverified':''}</small></span>
+                <button className="neo-button px-3 py-2 text-error" disabled={storageBusy || loading || model.unverified} onClick={()=>setPendingRemoval({kind:'orphan',id:model.modelId})}>Remove</button>
+              </div>)}
+            </div>}
+            {(storedModels.length>0 || orphanedModels.length>0) && <button className="neo-button mt-4 px-3 py-2 text-error" disabled={loading || storageBusy} onClick={()=>setPendingRemoval({kind:'all'})}>Clear downloaded models</button>}
+            {pendingRemoval && <div className="neo-alert mt-4 p-4" role="alert">
+              <p className="font-semibold">Remove {pendingRemoval.kind==='all'?'all model-library downloads':pendingRemoval.id}?</p>
+              <p className="mt-1 text-sm">You will need to download these files again to use them.</p>
+              <div className="mt-3 flex flex-wrap gap-2"><button className="neo-button px-4 py-2" onClick={()=>setPendingRemoval(null)}>Cancel</button>
+                <button className="neo-button px-4 py-2 text-error" disabled={storageBusy || loading} onClick={()=>{
+                  const request=pendingRemoval;setPendingRemoval(null)
+                  if(request.kind==='all') void handleClearStored()
+                  else if(request.kind==='orphan' && request.id) void handleRemoveOrphaned(request.id)
+                  else if(request.id) void handleRemoveStored(request.id)
+                }}>Confirm removal</button></div>
+            </div>}
               <details className="border-t border-outline-variant/60 pt-3">
-                <summary className="cursor-pointer select-none text-xs font-semibold uppercase tracking-[0.14em] text-on-surface-muted">
+                <summary className="cursor-pointer select-none text-xs font-semibold text-on-surface-muted">
                   Runtime settings
                 </summary>
                 <div className="mt-2">
                   <label className="block text-[11px] font-medium text-on-surface-muted">Model server base URL</label>
                   <input
+                    aria-label="Model server base URL" disabled={loading || storageBusy}
                     type="url"
                     placeholder="https://your-model-server.com/"
                     value={modelBaseInput}
                     onChange={e => setModelBaseInput(e.target.value)}
-                    onBlur={commitModelBase}
-                    onKeyDown={e => { if (e.key === 'Enter') commitModelBase() }}
+
+                    onKeyDown={e => { if (e.key === 'Enter' && !loading && !storageBusy) commitModelBase() }}
                     className="neo-input mt-1 w-full px-3 py-2 text-xs text-on-surface focus:outline-none"
                   />
+                  <button type="button" className="neo-button mt-2 px-3 py-2" disabled={loading || storageBusy || modelBaseInput===modelBase} onClick={commitModelBase}>Apply server URL</button>
                 </div>
               </details>
-            </div>
           </section>
-        </aside>
-
-        <main className="min-w-0">
-
-          <div className="mb-3 flex items-center gap-2">
-            {!communityOpen && (
-              <input
-                type="text"
-                placeholder="Search name, task, or model id…"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="neo-search min-w-0 flex-1 px-4 py-3 text-[15px] text-on-surface placeholder:text-on-surface-muted focus:outline-none"
-              />
-            )}
-            <button
-              type="button"
-              onClick={() => setCommunityOpen((open) => !open)}
-              aria-expanded={communityOpen}
-              className="neo-button shrink-0 px-3 py-3 text-xs font-medium"
-            >
-              {communityOpen ? '← Model library' : 'Explore community'}
-            </button>
-
-            {!communityOpen && (storedModels.length > 0 || orphanedModels.length > 0) && (
-              <div className="neo-badge flex shrink-0 items-center gap-1.5 px-2 py-1.5 text-xs text-on-surface-variant">
-                <StorageRegular className="h-4 w-4 text-secondary" />
-                <span className="font-medium text-on-surface">{storedModels.length}</span>
-                <span className="hidden text-on-surface-muted xl:inline">{formatBytes(storedBytes)}</span>
-                <button
-                  type="button"
-                  onClick={() => void handleClearStored()}
-                  disabled={storageBusy || loading}
-                  className="ml-0.5 inline-flex h-7 w-7 items-center justify-center rounded-full text-error transition-transform hover:scale-110 hover:bg-error-container/30 active:scale-95 disabled:opacity-40"
-                  title="Clear downloaded models"
-                  aria-label="Clear downloaded models"
-                >
-                  <Delete2Regular className="h-4 w-4" />
-                </button>
-              </div>
-            )}
-          </div>
-
-          {!communityOpen && orphanedModels.length > 0 && (
-            <div className="mb-2">
-              <p className="mb-1.5 text-[11px] text-on-surface-muted">
-                {orphanedModels.length} previous-base or unverified {orphanedModels.length === 1 ? 'download' : 'downloads'} · {formatBytes(orphanedBytes)}
-              </p>
-              <div className="flex flex-wrap gap-1.5 text-[11px] text-on-surface-variant">
-              {orphanedModels.map((model) => (
-                <button
-                  key={model.modelId}
-                  type="button"
-                  title={model.unverified ? 'Load this model to verify its older cache metadata, or clear all downloads.' : 'Remove ' + model.modelId}
-                  onClick={() => void handleRemoveOrphaned(model.modelId)}
-                  disabled={storageBusy || loading || model.unverified}
-                  className="tag-chip px-2 py-1 text-error disabled:opacity-45"
-                >
-                  {model.unverified ? 'Unverified' : 'Remove'} {model.modelId}
-                </button>
-              ))}
-              </div>
-            </div>
-          )}
-
-          {communityOpen ? (
-            <CommunityBrowser
-              adapters={adapters}
-              onInspect={(adapter) => {
-                setSelectedAdapter(adapter)
-                setInputValues({})
-                setSearch('')
-                setCommunityOpen(false)
-              }}
-            />
-          ) : (
-            <ModelList
-              adapters={filtered}
-              onSelect={handleSelect}
-              onLoad={(adapter) => void handleLoad(adapter)}
-              onUnload={(adapter) => void handleUnload(adapter)}
-              onOpenPipeline={(modelId) => onSelect?.(modelId)}
-              onRemoveStored={(modelId) => void handleRemoveStored(modelId)}
-              disabled={loading}
-              storageBusy={storageBusy}
-              loadingModelId={downloadingId}
-              downloadProgress={downloadingId ? downloadProgress : null}
-              selectedModelId={selectedAdapter?.modelId ?? null}
-              loadedModelId={loaded && loadedModelId ? loadedModelId : null}
-              storedModels={storedModelMap}
-              searching={search.trim().length > 0}
-            />
-          )}
-
-          {!communityOpen && selectedAdapter && downloadingId === selectedAdapter.modelId && operation === 'model-load' && (
-            <div className="neo-pod mt-3 p-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-on-surface-variant">
-                <span>Loading {selectedAdapter.metadata.name}</span>
-                {downloadProgress?.totalBytes && <span>{progressPercent(downloadProgress)}%</span>}
-              </div>
-              {downloadProgress && (
-                <>
-                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-outline/30">
-                    <div
-                      className="h-full rounded-full bg-primary transition-all duration-300"
-                      style={{ width: progressPercent(downloadProgress) + '%' }}
-                    />
-                  </div>
-                  <p className="mt-1 text-[11px] text-on-surface-muted">
-                    {formatBytes(downloadProgress.loadedBytes)}
-                    {downloadProgress.totalBytes ? ' / ' + formatBytes(downloadProgress.totalBytes) : ''}
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-
-        </main>
+        </main>}
       </div>
     </div>
   )

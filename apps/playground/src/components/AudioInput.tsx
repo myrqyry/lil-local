@@ -33,7 +33,7 @@ export default function AudioInput({ specs, onChange }: AudioInputProps) {
 
   return (
     <div>
-      <h2 className="mb-3 text-sm font-semibold text-on-surface-variant uppercase tracking-wide">Audio Input</h2>
+      <h2 className="mb-3 text-sm font-semibold text-on-surface-variant ">Audio Input</h2>
       <div className="mb-4">
         <label className="mb-1 block text-sm font-semibold text-on-surface">
           {spec.name}

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import ModelRunner from './components/ModelRunner'
+import LabHeader from './components/LabHeader'
 import { Qwen3TtsPanel } from './components/Qwen3TtsPanel'
 import { LfmPipelinePanel } from './components/LfmPipelinePanel'
 import { Gemma4Panel } from './components/Gemma4Panel'
@@ -173,142 +174,36 @@ const bonsaiCandidate: ModelAdapter = {
   parseOutputs: async () => ({}),
 }
 
+const pipelineWorkspaces = {
+  'mediapipe-language-detector': {title:'Local language detection', Panel:MediaPipeLanguagePanel},
+  'universal-embedding-retrieval-mediapipe': {title:'Universal embedder & semantic retrieval', Panel:MediaPipeRetrievalPanel},
+  'magic-touch-v2-mediapipe': {title:'MagicTouch V2 · Interactive segmentation', Panel:MediaPipeInteractivePanel},
+  'mediapipe-vision-local': {title:'Live vision', Panel:MediaPipeVisionPanel},
+  'yamnet-mediapipe': {title:'YAMNet · Audio classification', Panel:MediaPipeAudioClassifierPanel},
+  'parakeet-tdt-0.6b-mediapipe': {title:'Parakeet TDT · Speech recognition', Panel:ParakeetAsrPanel},
+  'nemotron-3.5-asr-onnx-int4': {title:'Nemotron 3.5 · Speech recognition', Panel:NemotronAsrPanel},
+  'qwen3-tts': {title:'Qwen3-TTS', Panel:Qwen3TtsPanel},
+  'd1-omni-600m-onnx-webgpu': {title:'D1 Omni · Decisions', Panel:D1DecisionPanel},
+  'pix2pix-edges2shoes-webgpu': {title:'Pix2Pix · Image translation', Panel:Pix2PixPanel},
+  'gemma-4-webgpu': {title:'Gemma 4 · Local inference', Panel:Gemma4Panel},
+  'lfm2.5-pipelines': {title:'LFM2.5 pipelines', Panel:LfmPipelinePanel},
+} as const
+const adapters = [...registeredAdapters, ttsEntry, gemmaEntry, lfmEntry, d1Entry, pix2pixEntry, nemotronAsrEntry, parakeetAsrEntry, yamNetEntry, universalRetrieverEntry, mediaPipeVisionEntry, magicTouchEntry, languageDetectionEntry, bonsaiCandidate]
+
 export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
-
-  if (selectedId === 'mediapipe-language-detector') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">MediaPipe · Local Language Detection</h1>
-      <MediaPipeLanguagePanel />
-    </div></div>
+  useLayoutEffect(()=>{ window.scrollTo({top:0,behavior:'instant'}) },[selectedId])
+  const workspace = selectedId && pipelineWorkspaces[selectedId as keyof typeof pipelineWorkspaces]
+  if (workspace) {
+    const {Panel,title} = workspace
+    return <div className="app-shell min-h-screen">
+      <LabHeader view="workbench" pipeline onNavigate={()=>setSelectedId(null)}/>
+      <main className="pipeline-workspace">
+        <button className="lab-back" onClick={()=>setSelectedId(null)}>← Back to model list</button>
+        <div className="page-heading"><div><p className="page-kicker">Workbench</p><h1>{title}</h1></div></div>
+        <div className="pipeline-panel"><Panel/></div>
+      </main>
+    </div>
   }
-
-  if (selectedId === 'universal-embedding-retrieval-mediapipe') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">Universal Embedder + Semantic Retriever</h1>
-      <MediaPipeRetrievalPanel />
-    </div></div>
-  }
-
-  if (selectedId === 'magic-touch-v2-mediapipe') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">MagicTouch V2 · Interactive Segmentation</h1>
-      <MediaPipeInteractivePanel />
-    </div></div>
-  }
-
-  if (selectedId === 'mediapipe-vision-local') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">Live Vision · Local Inference</h1>
-      <MediaPipeVisionPanel />
-    </div></div>
-  }
-
-  if (selectedId === 'yamnet-mediapipe') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">MediaPipe Audio · YAMNet</h1>
-      <MediaPipeAudioClassifierPanel />
-    </div></div>
-  }
-
-  if (selectedId === 'parakeet-tdt-0.6b-mediapipe') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">Parakeet TDT · Local Speech Recognition</h1>
-      <ParakeetAsrPanel />
-    </div></div>
-  }
-
-  if (selectedId === 'nemotron-3.5-asr-onnx-int4') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">Nemotron 3.5 · Local Speech Recognition</h1>
-      <NemotronAsrPanel />
-    </div></div>
-  }
-
-  if (selectedId === 'qwen3-tts') {
-    return (
-      <div className="min-h-screen bg-surface-dim">
-        <div className="mx-auto max-w-2xl p-4">
-          <button
-            className="mb-4 text-sm text-secondary transition-colors hover:text-on-secondary-container"
-            onClick={() => setSelectedId(null)}
-          >
-            ← Back to model list
-          </button>
-          <h1 className="mb-4 text-2xl font-bold text-on-surface">Qwen3-TTS</h1>
-          <Qwen3TtsPanel />
-        </div>
-      </div>
-    )
-  }
-
-  if (selectedId === 'd1-omni-600m-onnx-webgpu') {
-    return (
-      <div className="min-h-screen bg-surface-dim">
-        <div className="mx-auto max-w-2xl p-4">
-          <button
-            className="mb-4 text-sm text-secondary transition-colors hover:text-on-secondary-container"
-            onClick={() => setSelectedId(null)}
-          >← Back to model list</button>
-          <h1 className="mb-4 text-2xl font-bold text-on-surface">D1 Omni · WebGPU</h1>
-          <D1DecisionPanel />
-        </div>
-      </div>
-    )
-  }
-
-  if (selectedId === 'pix2pix-edges2shoes-webgpu') {
-    return (
-      <div className="min-h-screen bg-surface-dim">
-        <div className="mx-auto max-w-3xl p-4">
-          <button
-            className="mb-4 text-sm text-secondary transition-colors hover:text-on-secondary-container"
-            onClick={() => setSelectedId(null)}
-          >← Back to model list</button>
-          <h1 className="mb-4 text-2xl font-bold text-on-surface">Pix2Pix · Local WebGPU</h1>
-          <Pix2PixPanel />
-        </div>
-      </div>
-    )
-  }
-
-  if (selectedId === 'gemma-4-webgpu') {
-    return <div className="min-h-screen bg-surface-dim"><div className="mx-auto max-w-2xl space-y-4 p-4">
-      <button className="text-sm text-secondary" onClick={() => setSelectedId(null)}>← Back to model list</button>
-      <h1 className="text-2xl font-bold text-on-surface">Gemma 4 · Local WebGPU</h1>
-      <Gemma4Panel />
-    </div></div>
-  }
-
-  if (selectedId === 'lfm2.5-pipelines') {
-    return (
-      <div className="min-h-screen bg-surface-dim">
-        <div className="mx-auto max-w-2xl p-4">
-          <button
-            className="mb-4 text-sm text-secondary transition-colors hover:text-on-secondary-container"
-            onClick={() => setSelectedId(null)}
-          >
-            ← Back to model list
-          </button>
-          <h1 className="mb-4 text-2xl font-bold text-on-surface">LFM2.5 Pipelines</h1>
-          <LfmPipelinePanel />
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <ModelRunner
-      adapters={[...registeredAdapters, ttsEntry, gemmaEntry, lfmEntry, d1Entry, pix2pixEntry, nemotronAsrEntry, parakeetAsrEntry, yamNetEntry, universalRetrieverEntry, mediaPipeVisionEntry, magicTouchEntry, languageDetectionEntry, bonsaiCandidate]}
-      selectedId={selectedId}
-      onSelect={setSelectedId}
-    />
-  )
+  return <ModelRunner adapters={adapters} selectedId={selectedId} onSelect={setSelectedId}/>
 }

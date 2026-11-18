@@ -834,11 +834,11 @@ export function Pix2PixPanel() {
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-on-surface-muted">Input</p>
+          <p className="mb-2 text-xs font-semibold text-on-surface-muted">Input</p>
           <canvas ref={inputCanvas} width={256} height={256} className="aspect-square w-full rounded-xl border border-outline bg-surface" />
         </div>
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-on-surface-muted">WebGPU output</p>
+          <p className="mb-2 text-xs font-semibold text-on-surface-muted">WebGPU output</p>
           <canvas ref={outputCanvas} width={256} height={256} className="aspect-square w-full rounded-xl border border-outline bg-surface" />
         </div>
       </div>
