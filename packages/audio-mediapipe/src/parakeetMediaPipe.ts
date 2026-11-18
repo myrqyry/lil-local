@@ -99,7 +99,6 @@ export async function createParakeetTranscriber(
     baseOptions,
     sampleRateHz: 16_000,
     enableInterimResults: true,
-    cacheDir: ':nocache',
   })
   if (options.signal?.aborted) {
     transcriber.close()

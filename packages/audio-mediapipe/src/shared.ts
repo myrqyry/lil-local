@@ -1,5 +1,5 @@
 export const MEDIA_PIPE_AUDIO_WASM_BASE =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.2/wasm'
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-audio@1.2.3/wasm'
 
 export function audioAbortError(): Error {
   const error = new Error('MediaPipe Audio load aborted')

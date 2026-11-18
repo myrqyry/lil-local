@@ -12,7 +12,7 @@ describe('reusable MediaPipe Audio contracts', () => {
   it('pins SDK, Parakeet revision, and the independently hashed official YAMNet file', () => {
     expect(PARAKEET_MODEL_REVISION).toMatch(/^[0-9a-f]{40}$/)
     expect(PARAKEET_MODEL_URL).toContain('/resolve/' + PARAKEET_MODEL_REVISION + '/')
-    expect(PARAKEET_WASM_URL).toContain('@mediapipe/tasks-audio@1.2.2/wasm')
+    expect(PARAKEET_WASM_URL).toContain('@mediapipe/tasks-audio@1.2.3/wasm')
     expect(YAMNET_MODEL.bytes).toBe(4_126_810)
     expect(YAMNET_MODEL.sha256).toBe('4d8b4a53282dc83ef04e3e7dbc4fbc98082e34e44ed798e16c3a0cdd4c584faf')
   })

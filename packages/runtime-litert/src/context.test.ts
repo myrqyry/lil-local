@@ -34,7 +34,7 @@ describe('createLiteRtRuntime', () => {
     await createLiteRtRuntime({ assets: { resolve: vi.fn() } })
 
     expect(loadLiteRt).toHaveBeenCalledWith(
-      'https://cdn.jsdelivr.net/npm/@litertjs/core@2.5.3/wasm/',
+      'https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/',
       { jspi: true },
     )
   })

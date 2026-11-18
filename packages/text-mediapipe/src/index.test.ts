@@ -27,7 +27,7 @@ describe('MediaPipe text language detector',()=>{
       .toBe('7db4f23dfe1ad8966b050b419a865da451143fd43eb6b606a256aadeeb1e5417')
     expect(LANGUAGE_DETECTOR_MODEL.url)
       .toContain('language_detector/language_detector/float32/1/language_detector.tflite')
-    expect(MEDIAPIPE_TEXT_WASM_BASE).toContain('@mediapipe/tasks-text@1.2.2/wasm')
+    expect(MEDIAPIPE_TEXT_WASM_BASE).toContain('@mediapipe/tasks-text@1.2.3/wasm')
   })
   it('validates real SHA-256 content and exact byte length, including changed bytes',async()=>{
     const bytes=Uint8Array.of(10,20,30)

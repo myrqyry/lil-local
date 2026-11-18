@@ -19,7 +19,7 @@
     "@lil-local/inference-core": "workspace:*",
     "@lil-local/runtime-litert": "workspace:*",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.0"
   },
   "dependencies": {
     "@huggingface/transformers": "4.3.2"

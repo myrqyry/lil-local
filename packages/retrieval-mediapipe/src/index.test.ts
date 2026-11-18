@@ -75,7 +75,7 @@ describe('MediaPipe Universal Embedder + Semantic Retriever as one shared substr
     expect(runner.substrate.capabilities).toContain('text-embedding')
     expect(runner.substrate.capabilities).toContain('image-embedding')
     expect(runner.substrate.capabilities).toContain('audio-embedding')
-    expect(RETRIEVAL_WASM_BASE).toContain('@mediapipe/tasks-retrieval@1.2.2/wasm')
+    expect(RETRIEVAL_WASM_BASE).toContain('@mediapipe/tasks-retrieval@1.2.3/wasm')
     expect(EMBEDDING_GEMMA2_TEXT_270M.url).toContain('/resolve/'+EMBEDDING_GEMMA2_TEXT_270M.revision+'/')
     expect(EMBEDDING_GEMMA2_TEXT_270M.bytes).toBe(164626432)
     expect(EMBEDDING_GEMMA2_TEXT_270M.sha256).toBe('2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb')

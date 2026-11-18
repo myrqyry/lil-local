@@ -34,5 +34,5 @@ export async function canonicalWavBlob(file: File): Promise<Blob> {
     offset = end + (length & 1)
   }
   if (!fmt || !samples) throw new Error('Gemma audio requires WAV format and nonempty PCM data')
-  return new Blob([bytes],{type:'audio/wav'})
+  return new Blob([Uint8Array.from(bytes)],{type:'audio/wav'})
 }

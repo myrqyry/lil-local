@@ -11,7 +11,7 @@ const modelPath = process.env.LIL_LOCAL_TTS_MODEL
 if (!modelPath || !existsSync(modelPath) || basename(modelPath) !== 'phonon_int8.litertlm') {
   throw new Error('Set LIL_LOCAL_TTS_MODEL to an existing phonon_int8.litertlm (no implicit download)')
 }
-const wasmRoot = resolve(root, 'node_modules/.pnpm/@mediapipe+tasks-audio@1.2.2/node_modules/@mediapipe/tasks-audio/wasm')
+const wasmRoot = resolve(root, 'packages/audio-mediapipe/node_modules/@mediapipe/tasks-audio/wasm')
 const port = 4396
 const server = await createServer({
   root,

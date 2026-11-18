@@ -8,7 +8,7 @@ describe('qualification environments', () => {
   it('captures production node runtime defaults', () => {
     expect(captureNodeEnvironment('wasm')).toMatchObject({
       runtimePackage: '@litertjs/core',
-      runtimeVersion: '2.5.3',
+      runtimeVersion: '2.6.0',
       requestedBackend: 'wasm',
     })
   })
@@ -28,7 +28,7 @@ describe('qualification environments', () => {
       device: 'test-device',
       gpu: 'test-gpu',
       runtimePackage: '@litertjs/core',
-      runtimeVersion: '2.5.3',
+      runtimeVersion: '2.6.0',
       requestedBackend: 'webgpu',
       webgpuAvailable: true,
     })

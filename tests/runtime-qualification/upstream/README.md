@@ -1,6 +1,6 @@
 # Isolated runtime lanes
 
-The production lane remains `@litertjs/core` 2.5.3. Upstream or prerelease
+The production lane remains `@litertjs/core` 2.6.0. Upstream or prerelease
 LiteRT.js builds run only from a temporary qualification directory and never
 modify the Playground lockfile or production dependency graph.
 

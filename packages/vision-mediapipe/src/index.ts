@@ -2,7 +2,7 @@ import type { BrowserSubstrate } from '@lil-local/inference-core'
 import type { FaceDetector, FaceLandmarker, GestureRecognizer, PoseLandmarker, ObjectDetector, ImageClassifier, HolisticLandmarker, ImageSegmenter, InteractiveSegmenter, Stroke } from '@mediapipe/tasks-vision'
 
 export const MEDIAPIPE_VISION_WASM_BASE =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.2/wasm'
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm'
 
 /** Exact bytes and SHA-256 verified against the publisher's downloadable assets (2026-11-04). */
 export const MEDIAPIPE_VISION_MODELS = {

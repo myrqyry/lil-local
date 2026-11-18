@@ -1,7 +1,7 @@
 # @lil-local/text-mediapipe
 
 An opt-in, lightweight **language-identification** substrate using official
-MediaPipe Tasks Text 1.2.2. This package does not perform transcription,
+MediaPipe Tasks Text 1.2.3. This package does not perform transcription,
 translation, segmentation of mixed-language passages, or automatic TTS routing.
 
 ## Qualifying model and runtime
@@ -17,7 +17,7 @@ creating the native task. An explicitly supplied local `Blob` or
 `Uint8Array` must match the same official hash. Nothing is downloaded
 by importing the package or constructing a runner.
 
-It pins `@mediapipe/tasks-text@1.2.2` with matching versioned
+It pins `@mediapipe/tasks-text@1.2.3` with matching versioned
 WASM; `wasmBase` can point at a self-hosted copy of that exact SDK.
 The default `delegate:'GPU'` means **MediaPipe WebGL, not WebGPU**.
 An explicit `delegate:'CPU'` is available, with **no hidden fallback**.
@@ -36,7 +36,7 @@ const runner=new BrowserSubstrateRunner(createLanguageDetectorSubstrate({
   scoreThreshold:0,
   delegate:'GPU', // SDK WebGL, not WebGPU
   // model:officialLocalBlob,
-  // wasmBase:'/mediapipe/tasks-text-1.2.2/wasm',
+  // wasmBase:'/mediapipe/tasks-text-1.2.3/wasm',
 }))
 await runner.load()
 const result=await runner.run(

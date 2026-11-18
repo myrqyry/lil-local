@@ -18,9 +18,7 @@ type TensorFactory = (
 const createTensor: TensorFactory = (data, shape) => Tensor.fromTypedArray(data, shape)
 
 function copyTypedArray(value: TypedArray): TypedArray {
-  if (value instanceof Float32Array) return new Float32Array(value)
-  if (value instanceof Int32Array) return new Int32Array(value)
-  return new Uint8Array(value)
+  return value.slice()
 }
 
 /** Runs one fixed-shape Bonsai graph and returns host-owned output arrays. */

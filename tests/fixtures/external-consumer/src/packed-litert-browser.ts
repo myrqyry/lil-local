@@ -15,7 +15,7 @@ export async function runPackedTinyLitert(backend: 'wasm' | 'webgpu' = 'wasm'): 
     const inputs = compiled.getInputDetails()
     if (inputs.length !== 2) throw new Error(`Expected 2 inputs, got ${inputs.length}`)
     const wasm = getGlobalLiteRt().liteRtWasm as unknown as Record<string, unknown>
-    if (typeof wasm.LiteRtTensorBuffer !== 'function') throw new Error('Missing WASM LiteRtTensorBuffer')
+    if (typeof wasm.LiteRtTensorHandle !== 'function') throw new Error('Missing WASM LiteRtTensorHandle')
     let maxError = 0
     const cases = [[3, 5], [-2, 7]] as const
     for (const [left, right] of cases) {

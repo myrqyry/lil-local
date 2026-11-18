@@ -16,7 +16,7 @@ export const moduleWorkerLoaderCase: QualificationCase = {
   evidenceKind: 'browser-observation',
   environments: [{
     runtimePackage: '@litertjs/core',
-    runtimeVersion: '2.5.3',
+    runtimeVersion: '2.6.0',
     requestedBackend: 'wasm',
   }],
   expected: moduleWorkerLoaderExpected,

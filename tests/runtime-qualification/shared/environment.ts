@@ -4,7 +4,7 @@ import type {
 } from '../schema/types'
 
 const runtimePackage = '@litertjs/core'
-const runtimeVersion = '2.5.3'
+const runtimeVersion = '2.6.0'
 
 export function captureNodeEnvironment(
   requestedBackend: QualificationBackend,

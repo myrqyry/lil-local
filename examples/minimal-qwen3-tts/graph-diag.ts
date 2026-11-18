@@ -21,7 +21,7 @@ export interface GraphDiagResult {
   finishedAt: string
 }
 
-const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.5.3/wasm/'
+const WASM_BASE = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/'
 const MODEL_PREFIX = '/models/qwen3-tts/'
 
 async function fetchBytes(url: string): Promise<{ bytes: Uint8Array; fetchMs: number; totalBytes?: number }> {

@@ -78,7 +78,6 @@ export async function createMediaPipeTtsEngine(
     defaultVoiceId: options.defaultVoiceId,
     defaultLocale: options.defaultLocale,
     speakingRate: options.speakingRate,
-    cacheDirectory: ':nocache',
   })
   if (signal?.aborted) {
     engine.close()

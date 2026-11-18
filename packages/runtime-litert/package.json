@@ -15,11 +15,11 @@
     "@lil-local/inference-core": "0.1.x"
   },
   "dependencies": {
-    "@litertjs/core": "^2.5.3"
+    "@litertjs/core": "2.6.0"
   },
   "devDependencies": {
     "@lil-local/inference-core": "workspace:*",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.0"
   }
 }

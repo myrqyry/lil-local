@@ -1,6 +1,6 @@
 # @lil-local/vision-mediapipe
 
-Reusable opt-in local browser inference on MediaPipe **Tasks Vision 1.2.2**.
+Reusable opt-in local browser inference on MediaPipe **Tasks Vision 1.2.3**.
 
 This package is the **shared inference substrate**, not a ViiRM/OBS-specific
 decision engine. Its public contract returns raw detection landmarks and scores.
@@ -54,7 +54,7 @@ EfficientDet-Lite0 ~13.84 MB; EfficientNet-Lite0 ~18.58 MB;
 holistic ~13.68 MB; DeepLab V3 ~2.78 MB; MagicTouch V2 ~30.53 MB;
 BlazeFace Short Range ~0.23 MB; Selfie Segmenter ~0.25 MB.
 The matching WASM base is pinned to
-`@mediapipe/tasks-vision@1.2.2`; a consumer may override `wasmBase` with
+`@mediapipe/tasks-vision@1.2.3`; a consumer may override `wasmBase` with
 a self-hosted copy of those **same-version** files. A consumer can provide
 `model: Blob | Uint8Array` for offline models (still checked against the
 official SHA). No unverified arbitrary checkpoint is accepted.
@@ -68,7 +68,7 @@ import { createFaceLandmarkerSubstrate } from '@lil-local/vision-mediapipe'
 const runner = new BrowserSubstrateRunner(createFaceLandmarkerSubstrate({
   numFaces: 2,
   // model: officialModelBlob,               // optional local verified weights
-  // wasmBase: '/models/mediapipe/wasm',      // optional locally hosted 1.2.2 WASM
+  // wasmBase: '/models/mediapipe/wasm',      // optional locally hosted 1.2.3 WASM
 }))
 const abort = new AbortController()
 await runner.load(stage => console.log(stage), abort.signal) // explicit download/init

@@ -13,7 +13,7 @@ import {
 
 describe('MediaPipe Vision reusable substrate contract', () => {
   it('pins verified official model identities and a version-matched WASM runtime', () => {
-    expect(MEDIAPIPE_VISION_WASM_BASE).toContain('@mediapipe/tasks-vision@1.2.2/wasm')
+    expect(MEDIAPIPE_VISION_WASM_BASE).toContain('@mediapipe/tasks-vision@1.2.3/wasm')
     expect(MEDIAPIPE_VISION_MODELS.face.bytes).toBe(3758596)
     expect(MEDIAPIPE_VISION_MODELS.face.sha256).toBe('64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff')
     expect(MEDIAPIPE_VISION_MODELS.gesture.bytes).toBe(8373440)

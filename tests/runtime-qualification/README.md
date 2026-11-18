@@ -54,7 +54,7 @@ only checked-in model descriptor intended for immediate execution.
 
 ## Runtime lanes
 
-Production qualification uses LiteRT.js 2.5.3. Upstream or prerelease runtime
+Production qualification uses LiteRT.js 2.6.0. Upstream or prerelease runtime
 testing is isolated and cannot change the production dependency pin. The
 optional standalone model-tester lane is also isolated from production package
 metadata.

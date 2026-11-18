@@ -240,7 +240,7 @@ export function ParakeetAsrPanel() {
       <label className="block text-sm">Optional local model (.litertlm)
         <input className="mt-1 block w-full text-sm" type="file" accept=".litertlm" disabled={ready || busy} onChange={e => setModelFile(e.target.files?.[0] ?? null)} />
       </label>
-      <p className="text-xs text-on-surface-variant">Without a local model, Load fetches {PARAKEET_MODEL_FILENAME} from pinned Hugging Face weights and MediaPipe 1.2.2 WASM from jsDelivr. Downloads are explicit; inference runs locally.</p>
+      <p className="text-xs text-on-surface-variant">Without a local model, Load fetches {PARAKEET_MODEL_FILENAME} from pinned Hugging Face weights and MediaPipe 1.2.3 WASM from jsDelivr. Downloads are explicit; inference runs locally.</p>
       <div className="flex flex-wrap items-center gap-2">
         <button className="rounded-lg bg-primary px-4 py-2 text-on-primary disabled:opacity-50" disabled={busy || ready} onClick={() => void load()}>{ready ? 'Model loaded' : busy && !ready ? 'Loading…' : 'Load model'}</button>
         <label className="rounded-lg border border-outline px-3 py-2 text-sm">Audio file

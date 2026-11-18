@@ -51,7 +51,7 @@ export const qwenOmniMtpStandaloneCase: QualificationCase = {
   },
   environments: [{
     runtimePackage: '@litertjs/core',
-    runtimeVersion: '2.5.3',
+    runtimeVersion: '2.6.0',
     requestedBackend: 'wasm',
   }],
   expected: qwenOmniMtpStandaloneExpected,

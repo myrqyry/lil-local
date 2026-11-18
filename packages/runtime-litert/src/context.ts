@@ -47,7 +47,7 @@ interface PendingLoad {
 
 const DEFAULT_TELEMETRY_LIMIT = 512
 // ponytail: pin @litertjs/core CDN fallback here; bump when peer dep bumps (workspace:*)
-const LITERT_CORE_CDN = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.5.3/'
+const LITERT_CORE_CDN = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/'
 
 function runtimeBase(assetBase?: string): string {
   const pageBase = (globalThis as { location?: { href: string } }).location?.href ?? 'http://localhost/'

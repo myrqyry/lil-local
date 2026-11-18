@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { classifyRuntimeFailure, getRuntimeLanes } from './runtime-matrix'
 
 describe('isolated runtime lanes', () => {
-  it('keeps production pinned to LiteRT.js 2.5.3', () => {
+  it('keeps production pinned to LiteRT.js 2.6.0', () => {
     expect(getRuntimeLanes()[0]).toMatchObject({
-      id: 'production-2.5.3',
+      id: 'production-2.6.0',
       packageName: '@litertjs/core',
-      version: '2.5.3',
+      version: '2.6.0',
     })
   })
 

@@ -9,7 +9,7 @@ import type {
 } from './protocol';
 
 export const DEFAULT_MEDIAPIPE_GENAI_WASM_BASE =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-genai@0.10.29/wasm';
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-genai@0.10.30/wasm';
 
 type MediaPipeModule = typeof import('@mediapipe/tasks-genai');
 

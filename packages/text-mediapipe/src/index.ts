@@ -13,7 +13,7 @@ export const LANGUAGE_DETECTOR_MODEL = {
 
 /** SDK-compatible versioned WASM. Override to self-host exactly this version. */
 export const MEDIAPIPE_TEXT_WASM_BASE =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-text@1.2.2/wasm'
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-text@1.2.3/wasm'
 
 export type TextLoadProgress = 'model' | 'integrity' | 'wasm'
 

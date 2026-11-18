@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@huggingface/transformers": "4.3.1"
+    "@huggingface/transformers": "4.3.2"
   },
   "peerDependencies": {
     "@lil-local/inference-core": "0.1.x"
@@ -20,6 +20,6 @@
   "devDependencies": {
     "@lil-local/inference-core": "workspace:*",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "vitest": "^5.1.0"
   }
 }

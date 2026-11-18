@@ -4,11 +4,11 @@ import type {
 } from '@mediapipe/tasks-retrieval'
 
 /**
- * Exact SDK/WASM version pairing. Self-host these same 1.2.2 assets with
+ * Exact SDK/WASM version pairing. Self-host these same 1.2.3 assets with
  * wasmBase to avoid the CDN at runtime.
  */
 export const RETRIEVAL_WASM_BASE =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-retrieval@1.2.2/wasm'
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-retrieval@1.2.3/wasm'
 
 /** Real downloaded official text-only bundle; provenance, not an auto-loading default. */
 export const EMBEDDING_GEMMA2_TEXT_270M = {

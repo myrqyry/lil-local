@@ -1,3 +1,4 @@
+import { readFloatScore } from '../numericTensor'
 import type { InferenceContext, ModelAdapter } from './types'
 import { loadHfTokenizer, type HfTokenizer } from '../hfTokenizer'
 
@@ -367,7 +368,7 @@ async function rerankerScore(query: string, passage: string, ctx: InferenceConte
     `score_${size}`,
   )
   const data = await Object.values(result)[0].data()
-  return data[0]
+  return readFloatScore(data)
 }
 
 export const ettinRerankerAdapter: ModelAdapter = {

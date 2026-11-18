@@ -1,7 +1,7 @@
 # @lil-local/audio-mediapipe
 
 Reusable **opt-in** browser inference with the real
-`@mediapipe/tasks-audio@1.2.2` SDK and matching version-pinned WASM.
+`@mediapipe/tasks-audio@1.2.3` SDK and matching version-pinned WASM.
 Lil Local owns reusable inference and lifecycle contracts. Downstream
 applications own microphones, audio capture/worklets, playback, episode logic,
 OBS actions and user consent. Importing this package does not fetch a model.
@@ -31,7 +31,7 @@ import { createYamNetSubstrate, createParakeetTranscriber,
 
 const classifier = new BrowserSubstrateRunner(createYamNetSubstrate({
   // model: officialYamNetBlob, // optional verified local bytes
-  // wasmBase: '/mediapipe/wasm', // must be matching Tasks Audio 1.2.2 files
+  // wasmBase: '/mediapipe/wasm', // must be matching Tasks Audio 1.2.3 files
 }))
 await classifier.load()
 const result = await classifier.run({

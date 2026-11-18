@@ -1,3 +1,4 @@
+import { copyFloatTensor } from '../numericTensor'
 import { Tensor } from '@litertjs/core'
 import type { ModelAdapter, TensorSpec } from './types'
 import { normalizeAndFormatImageData, resizeImageData } from '../imageUtils'
@@ -44,7 +45,7 @@ export const realesrganAdapter: ModelAdapter = {
     const entries = await Promise.all(
       Object.entries(outputs).map(async ([name, tensor]) => {
         const data = await tensor.data()
-        return [name, Array.from(new Float32Array(data))]
+        return [name, Array.from(copyFloatTensor(data))]
       })
     )
     return Object.fromEntries(entries)

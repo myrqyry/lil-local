@@ -1,3 +1,4 @@
+import { copyFloatTensor } from '../numericTensor'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createLiteRtRuntime,
@@ -284,7 +285,7 @@ export function useModelRunner(): UseModelRunnerReturn {
           const tensor = outputRecord[spec.name]
           if (!tensor) continue
           const data = await tensor.data()
-          raw[spec.name] = { data: new Float32Array(data), shape: spec.shape }
+          raw[spec.name] = { data: copyFloatTensor(data), shape: spec.shape }
         }
         setOutputTensors(raw)
         setOutputSpecs(adapter.outputSpecs)

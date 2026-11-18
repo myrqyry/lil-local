@@ -14,7 +14,7 @@ import {
 const root = path.resolve(import.meta.dirname, '..')
 const modelPrefix = '/models/qwen3-tts/'
 const litertWasmPrefix = '/litert-wasm/'
-const litertWasmUpstream = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.5.3/wasm/'
+const litertWasmUpstream = 'https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/'
 const residencyWorkerFile = path.resolve(import.meta.dirname, 'minimal-qwen3-tts/residency-worker.js')
 const generatorWorkerFile = path.resolve(import.meta.dirname, 'minimal-qwen3-tts/generator-worker.js')
 const decoderWorkerFile = path.resolve(import.meta.dirname, 'minimal-qwen3-tts/decoder-worker.js')

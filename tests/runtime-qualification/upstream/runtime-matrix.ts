@@ -1,7 +1,7 @@
 import type { QualificationBackend, QualificationError } from '../schema/types'
 
 export interface RuntimeLane {
-  id: 'production-2.5.3' | 'upstream'
+  id: 'production-2.6.0' | 'upstream'
   packageName: string
   version: string
   installCommand: string
@@ -18,9 +18,9 @@ export interface ModelTesterResult {
 export function getRuntimeLanes(): RuntimeLane[] {
   return [
     {
-      id: 'production-2.5.3',
+      id: 'production-2.6.0',
       packageName: '@litertjs/core',
-      version: '2.5.3',
+      version: '2.6.0',
       installCommand: 'pnpm install --frozen-lockfile',
     },
     {

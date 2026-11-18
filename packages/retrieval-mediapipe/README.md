@@ -23,7 +23,7 @@ import {
 const runner = new BrowserSubstrateRunner(createUniversalRetrievalSubstrate({
   model: myDownloadedModelFile, // Blob or Uint8Array, or pinned .litertlm URL
   // model: EMBEDDING_GEMMA2_TEXT_270M.url,
-  // wasmBase: '/assets/mediapipe-retrieval/wasm', // version-matched 1.2.2
+  // wasmBase: '/assets/mediapipe-retrieval/wasm', // version-matched 1.2.3
   l2Normalize: true,
 }))
 await runner.load()
@@ -68,8 +68,8 @@ download and not automatic browser-side SHA verification. Consumers supplying
 arbitrary models are responsible for provenance.
 
 WASM:
-`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-retrieval@1.2.2/wasm`,
-aligned with the package's exact `@mediapipe/tasks-retrieval@1.2.2`.
+`https://cdn.jsdelivr.net/npm/@mediapipe/tasks-retrieval@1.2.3/wasm`,
+aligned with the package's exact `@mediapipe/tasks-retrieval@1.2.3`.
 A matching same-version local `wasmBase` is supported.
 
 ## Verified and unverified behavior

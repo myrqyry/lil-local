@@ -17,9 +17,9 @@
     "@lil-local/runtime-litert": "0.1.x"
   },
   "devDependencies": {
-    "@huggingface/transformers": "^4.3.1",
+    "@huggingface/transformers": "^4.3.2",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.10",
+    "vitest": "^5.1.0",
     "@lil-local/inference-core": "workspace:*",
     "@lil-local/runtime-litert": "workspace:*"
   }

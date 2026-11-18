@@ -15,7 +15,7 @@ describe('opt-in MediaPipe Parakeet browser ASR', () => {
     expect(PARAKEET_MODEL_FILENAME).toBe('parakeet_tdt_0.6b_v3_5s_i8_stateful.litertlm')
     expect(PARAKEET_MODEL_REVISION).toMatch(/^[a-f0-9]{40}$/)
     expect(PARAKEET_MODEL_URL).toContain('/resolve/' + PARAKEET_MODEL_REVISION + '/' + PARAKEET_MODEL_FILENAME)
-    expect(PARAKEET_WASM_URL).toContain('@mediapipe/tasks-audio@1.2.2/wasm')
+    expect(PARAKEET_WASM_URL).toContain('@mediapipe/tasks-audio@1.2.3/wasm')
   })
 
   it('allows only nonempty finite normalized PCM for transcription', () => {

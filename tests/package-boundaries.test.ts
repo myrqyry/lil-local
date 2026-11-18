@@ -255,7 +255,7 @@ describe('workspace package boundaries', () => {
       '@lil-local/inference-core': 'workspace:*',
       '@lil-local/runtime-litert': 'workspace:*',
     })
-    expect(qwen.dependencies?.['@litertjs/core']).toBe('^2.5.3')
+    expect(qwen.dependencies?.['@litertjs/core']).toBe('2.6.0')
   })
 
   it('keeps video-classification externally consumable through the shared core contract', async () => {
@@ -267,7 +267,7 @@ describe('workspace package boundaries', () => {
     const pipeline = await text('packages/video-classification/src/pipeline.ts')
     const entrypoint = await text('packages/video-classification/src/index.ts')
 
-    expect(manifest.dependencies?.['@litertjs/core']).toBe('^2.5.3')
+    expect(manifest.dependencies?.['@litertjs/core']).toBe('2.6.0')
     expect(manifest.dependencies?.['@lil-local/inference-core']).toBeUndefined()
     expect(manifest.dependencies?.['@lil-local/runtime-litert']).toBeUndefined()
     expect(manifest.peerDependencies).toMatchObject({
@@ -294,7 +294,7 @@ describe('workspace package boundaries', () => {
     const pipeline = await text('packages/image-embedding/src/pipeline.ts')
     const entrypoint = await text('packages/image-embedding/src/index.ts')
 
-    expect(manifest.dependencies?.['@litertjs/core']).toBe('^2.5.3')
+    expect(manifest.dependencies?.['@litertjs/core']).toBe('2.6.0')
     expect(manifest.dependencies?.['@lil-local/inference-core']).toBeUndefined()
     expect(manifest.dependencies?.['@lil-local/runtime-litert']).toBeUndefined()
     expect(manifest.peerDependencies).toMatchObject({

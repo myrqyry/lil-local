@@ -80,7 +80,7 @@ async function main(): Promise<void> {
     selection,
     playgroundRevision: process.env.GITHUB_SHA ?? 'working-tree',
     runtimePackage: '@litertjs/core',
-    runtimeVersion: packageJson.dependencies?.['@litertjs/core'] ?? '2.5.3',
+    runtimeVersion: packageJson.dependencies?.['@litertjs/core'] ?? '2.6.0',
     resultsDirectory: join(process.cwd(), 'tests/runtime-qualification/results'),
   })
   console.log(formatQualificationMatrix(results))

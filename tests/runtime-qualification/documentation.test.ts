@@ -8,7 +8,7 @@ describe('qualification documentation', () => {
     expect(readme).toContain('pnpm qualify')
     expect(readme).toContain('--case')
     expect(readme).toContain('--backend')
-    expect(readme).toContain('2.5.3')
+    expect(readme).toContain('2.6.0')
     expect(readme).toContain('matchesExpectation')
   })
 })
