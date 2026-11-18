@@ -23,6 +23,11 @@ const checks = {
     bytes: 2_588_147_712,
     sha256: '181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c',
   },
+  'full-e4b': {
+    name: 'gemma-4-E4B-it.litertlm',
+    bytes: 3_659_530_240,
+    sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
+  },
   e2b: {
     name: 'gemma-4-E2B-it-web.litertlm',
     bytes: 2_008_432_640,
@@ -34,7 +39,7 @@ const checks = {
     sha256: '3904d826d5dddd25ea173e85204caec09e68ba038116e9b992b69cbdc94f57a0',
   },
 }
-if (!(variant in checks)) throw new Error('LIL_LOCAL_GEMMA_VARIANT must be full, e2b or e4b')
+if (!(variant in checks)) throw new Error('LIL_LOCAL_GEMMA_VARIANT must be full, full-e4b, e2b or e4b')
 const expectedName = checks[variant].name
 const expectedBytes = checks[variant].bytes
 const expectedDigest = checks[variant].sha256
@@ -67,7 +72,8 @@ const server=spawn('pnpm',['--filter','playground','exec','vite','preview','--ho
 let browser
 const pageErrors=[]
 const requests=[]
-const browserArgs=['--no-sandbox','--disable-dev-shm-usage','--ignore-gpu-blocklist','--enable-unsafe-webgpu','--enable-features=Vulkan,WebGPU']
+const headed = process.env.LIL_LOCAL_GEMMA_HEADED === '1'
+const browserArgs = headed ? ['--no-sandbox','--disable-dev-shm-usage','--ozone-platform=x11','--enable-experimental-web-platform-features','--enable-unsafe-webgpu','--enable-dawn-features=allow_unsafe_apis','--enable-features=Vulkan,WebGPUDeveloperFeatures','--window-position=-1900,0'] : ['--no-sandbox','--disable-dev-shm-usage','--ignore-gpu-blocklist','--enable-unsafe-webgpu','--enable-features=Vulkan,WebGPU']
 try {
   let ready=false
   for(let i=0;i<120;i++){
@@ -78,23 +84,23 @@ try {
   }
   if(!ready)throw new Error('Production preview unavailable')
   browser=await chromium.launch({
-    headless:true,executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:browserArgs,
+    headless:!headed,executablePath:process.env.CHROME_PATH||'/usr/bin/chromium',args:browserArgs,
   })
   const page=await browser.newPage({viewport:{width:1280,height:900}})
   page.on('pageerror',err=>pageErrors.push(err.message))
   page.context().on('request',request=>requests.push(request.url()))
   page.on('console',entry=>{
-    if(entry.type()==='error')console.log('BROWSER_CONSOLE_ERROR '+entry.text().slice(0,500))
+    if(entry.type()==='error'||process.env.LIL_LOCAL_GEMMA_VERBOSE==='1')console.log('BROWSER_'+entry.type().toUpperCase()+' '+entry.text().slice(0,2000))
   })
   await page.goto(origin,{waitUntil:'domcontentloaded'})
-  const card=page.getByRole('button',{name:variant==='e2b'?'Open Gemma 4 E2B · Web':variant==='e4b'?'Open Gemma 4 E4B · Web':'Open Gemma 4 E2B · Full',exact:true})
+  const card=page.getByRole('button',{name:variant==='full-e4b'?'Open Gemma 4 E4B · Full (experimental)':variant==='e2b'?'Open Gemma 4 E2B · Web':variant==='e4b'?'Open Gemma 4 E4B · Web':'Open Gemma 4 E2B · Full',exact:true})
   await card.waitFor({timeout:20000})
   if(requests.some(url=>url.includes('gemma-4-E2B-it')||url.includes('gemma-4-E4B-it')))throw new Error('Checkpoint fetched before user action')
   await card.click()
   await page.locator('[aria-label="Gemma 4 browser inference"]').waitFor({timeout:20000})
   const gpu=await page.evaluate(async()=>{
     const adapter=await navigator.gpu?.requestAdapter()
-    return adapter?{found:true,info:adapter.info||null}: {found:false}
+    return adapter?{found:true,info:{vendor:adapter.info.vendor,architecture:adapter.info.architecture,device:adapter.info.device,description:adapter.info.description}}: {found:false}
   })
   console.log('WEBGPU_ADAPTER',JSON.stringify(gpu))
   if(!gpu.found)throw new Error('No browser WebGPU adapter was exposed; cannot qualify GPU inference on this browser')
@@ -169,7 +175,7 @@ try {
       throw new Error('New chat left prior messages visible')
     }
     console.log('NEW_CHAT_CLEARED')
-    if(variant === 'full'){
+    if(variant === 'full'||variant === 'full-e4b'){
       // Exercise the same full checkpoint and engine settings that previously
       // worked through PodQast, but now via Lil Local's own public UI.
       const png = await page.evaluate(()=>{
@@ -195,7 +201,7 @@ try {
       const imageAnswer = await page.locator('[aria-label="Gemma model output"]').textContent()
       const imageErrors = await page.locator('[role="alert"]').allTextContents()
       if(imageErrors.length || !imageAnswer?.toLowerCase().includes('yellow')){
-        throw new Error('Full E2B real image input failed: '+JSON.stringify({imageAnswer,imageErrors}))
+        throw new Error('Full Gemma real image input failed: '+JSON.stringify({imageAnswer,imageErrors}))
       }
       console.log('REAL_GEMMA_IMAGE',JSON.stringify(imageAnswer))
       await page.locator('button[aria-label="New Gemma chat"]').click()
@@ -234,7 +240,7 @@ try {
       const audioAnswer = await page.locator('[aria-label="Gemma model output"]').textContent()
       const audioErrors = await page.locator('[role="alert"]').allTextContents()
       if(audioErrors.length || !audioAnswer?.toLowerCase().includes('banana')){
-        throw new Error('Full E2B real audio input failed: '+JSON.stringify({audioAnswer,audioErrors}))
+        throw new Error('Full Gemma real audio input failed: '+JSON.stringify({audioAnswer,audioErrors}))
       }
       console.log('REAL_GEMMA_AUDIO',JSON.stringify(audioAnswer))
       await page.locator('button[aria-label="New Gemma chat"]').click()

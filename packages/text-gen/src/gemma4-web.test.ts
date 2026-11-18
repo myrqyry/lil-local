@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {gemma4E2bManifest, gemma4E2bWebManifest, gemma4E4bWebManifest} from './manifest'
+import {gemma4E2bManifest, gemma4E4bManifest, gemma4E2bWebManifest, gemma4E4bWebManifest} from './manifest'
 import {getPinnedGemma4WebSource, getPinnedGemma4FullSource} from './gemma4-web'
 
 describe('Official Gemma 4 browser artifacts', () => {
@@ -62,4 +62,9 @@ describe('Official Gemma 4 browser artifacts', () => {
       })).toThrow(/web|pinned|revision/)
     }
   })
+})
+
+it('accepts the independently pinned full E4B artifact through the same native path', () => {
+  expect(getPinnedGemma4FullSource(gemma4E4bManifest)).toBe('hf://litert-community/gemma-4-E4B-it-litert-lm@2eee7ac325f20eb8c9ac1d0e972f7c84663062da/gemma-4-E4B-it.litertlm')
+  expect(() => getPinnedGemma4FullSource(gemma4E4bWebManifest)).toThrow()
 })

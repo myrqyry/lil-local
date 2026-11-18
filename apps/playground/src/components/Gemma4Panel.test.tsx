@@ -6,6 +6,8 @@ describe('Gemma 4 browser experience', () => {
   it('offers proven full E2B multimodal inference as well as smaller text-only web options', () => {
     const html = renderToStaticMarkup(<Gemma4Panel />)
     expect(html).toContain('value="full"')
+    expect(html).toContain('value="full-e4b"')
+    expect(html).toContain('Experimental (load blocked)')
     expect(html).toContain('value="e2b"')
     expect(html).toContain('value="e4b"')
     expect(html).toContain('Gemma prompt')

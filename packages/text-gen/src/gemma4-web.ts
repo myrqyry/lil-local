@@ -21,9 +21,9 @@ export function getPinnedGemma4WebSource(manifest: ModelManifest): string {
  */
 export function getPinnedGemma4FullSource(manifest: ModelManifest): string {
   const path = manifest.assets.find(asset => asset.id === 'model')?.path
-  const match = path?.match(/^([^/]+\/[^/]+)\/resolve\/([0-9a-f]{40})\/(gemma-4-E2B-it\.litertlm)$/)
-  if (!match || manifest.modelId !== 'gemma-4-e2b-it') {
-    throw new Error('Full Gemma 4 multimodal model requires a pinned E2B full model artifact')
+  const match = path?.match(/^([^/]+\/[^/]+)\/resolve\/([0-9a-f]{40})\/(gemma-4-E[24]B-it\.litertlm)$/)
+  if (!match || manifest.modelId !== match[3].replace('.litertlm','').toLowerCase()) {
+    throw new Error('Full Gemma 4 multimodal model requires a pinned E2B or E4B full model artifact')
   }
   return 'hf://' + match[1] + '@' + match[2] + '/' + match[3]
 }

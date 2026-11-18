@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {
   createClassicLiteRtLmWorkerClient,
   gemma4E2bManifest,
+  gemma4E4bManifest,
   gemma4E2bWebManifest,
   gemma4E4bWebManifest,
   getPinnedGemma4WebSource,
@@ -13,6 +14,7 @@ import {canonicalWavBlob} from './gemma-audio'
 
 const MODELS = [
   {id: 'full', label: 'Full E2B · Text, image and audio', manifest: gemma4E2bManifest, multimodal: true},
+  {id: 'full-e4b', label: 'Full E4B · Experimental (load blocked)', manifest: gemma4E4bManifest, multimodal: true},
   {id: 'e2b', label: 'Optimized E2B · Text only', manifest: gemma4E2bWebManifest, multimodal: false},
   {id: 'e4b', label: 'Optimized E4B · Text only', manifest: gemma4E4bWebManifest, multimodal: false},
 ] as const
@@ -28,7 +30,7 @@ type ChatStats = {tokenCount: number; prefillTokensPerSecond: number; decodeToke
  * optimized web exports remain text-only.
  */
 export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
-  const [modelId, setModelId] = useState<'full'|'e2b'|'e4b'>(()=>initialPreset==='e2b'||initialPreset==='e4b'?initialPreset:'full')
+  const [modelId, setModelId] = useState<'full'|'full-e4b'|'e2b'|'e4b'>(()=>initialPreset==='e2b'||initialPreset==='e4b'||initialPreset==='full-e4b'?initialPreset:'full')
   const [modelFile, setModelFile] = useState<File | null>(null)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [audioFile, setAudioFile] = useState<File | null>(null)
@@ -117,7 +119,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         ...(model.multimodal ? {
           visionBackend: 'gpu' as const,
           audioBackend: 'cpu' as const,
-          maxNumImages: 8,
+          maxNumImages: model.id==='full-e4b' ? 1 : 8,
         } : {}),
       })
       if (generation !== generationRef.current) return
@@ -222,13 +224,13 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         :stage==='loading'?'Loading model weights. Wait for the ready status.'
         :'Select Download & load locally, or supply your own model file.'}</p>
     </div>
-    <p className="text-xs text-on-surface-variant">{initialPreset ? (model.multimodal?'Text, image and WAV audio.':'Text only.') : 'Full E2B supports text, image and WAV audio. Smaller E2B/E4B variants are text-only.'} Chat stays in memory on this device.</p>
+    <p className="text-xs text-on-surface-variant">{initialPreset ? (model.id==='full-e4b'?'Full E4B: pinned file verified, but browser loading aborts in LiteRT-LM 0.19.0. Experimental retry only.':model.multimodal?'Text, image and WAV audio.':'Text only.') : 'Full E2B supports text, image and WAV audio. Full E4B is experimental: loading currently aborts. Smaller E2B/E4B variants are text-only.'} Chat stays in memory on this device.</p>
     {!initialPreset && <label className="block text-xs text-on-surface-variant">
       Model
       <select aria-label="Gemma model" value={modelId}
         onChange={event => {
           unload()
-          setModelId(event.target.value as 'full'|'e2b'|'e4b')
+          setModelId(event.target.value as 'full'|'full-e4b'|'e2b'|'e4b')
           setModelFile(null)
           setError('')
         }}
