@@ -336,4 +336,39 @@ describe('LiteRtLmWorkerClient', () => {
     // client has already settled from its AbortSignal and ignores this ack.
     worker.emit({ type: 'cancelled', id: '1' });
   });
+  it('returns native calls and text using the public structured generation API',async()=>{
+    const worker=new FakeWorker();
+    const client=new LiteRtLmWorkerClient(()=>worker);
+    const tools=[{name:'speak'}];
+    const answer=client.generateWithTools('hi',tools);
+    expect(worker.messages).toEqual([{type:'generate',id:'1',prompt:'hi',config:{tools,enableConstrainedDecoding:true}}]);
+    worker.emit({type:'token',id:'1',text:'Hello'});
+    worker.emit({type:'complete',id:'1',toolCalls:[{name:'speak',arguments:{text:'hello'}}]});
+    await expect(answer).resolves.toEqual({text:'Hello',toolCalls:[{name:'speak',arguments:{text:'hello'}}]});
+  });
+
+  it('does not silently discard tool calls through the text-only API',async()=>{
+    const client=new LiteRtLmWorkerClient(()=>new FakeWorker());
+    await expect(client.generate('hi',()=>{},undefined,{tools:[{name:'speak'}]})).rejects.toThrow(/generateWithTools/);
+  });
+
+  it('fails closed if the structured completion arrives without tool-call metadata',async()=>{
+    const worker=new FakeWorker();
+    const client=new LiteRtLmWorkerClient(()=>worker);
+    const answer=client.generateWithTools('hi',[{name:'speak'}]);
+    worker.emit({type:'complete',id:'1'});
+    await expect(answer).rejects.toThrow(/structured completion/);
+  });
+
+  it('aborts a structured request and ignores its late completion',async()=>{
+    const worker=new FakeWorker();
+    const client=new LiteRtLmWorkerClient(()=>worker);
+    const controller=new AbortController();
+    const answer=client.generateWithTools('hi',[{name:'speak'}],controller.signal);
+    controller.abort();
+    worker.emit({type:'complete',id:'1',toolCalls:[{name:'speak',arguments:{}}]});
+    await expect(answer).rejects.toMatchObject({name:'AbortError'});
+    expect(worker.messages[worker.messages.length - 1]).toEqual({type:'cancel',id:'1'});
+  });
+
 });

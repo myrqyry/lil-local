@@ -35,3 +35,12 @@ it('shows image and audio inputs for the qualified E4B GPU artifact', () => {
   expect(html).toContain('gemma-4-E4B-it-gpu.litertlm')
   expect(html).not.toContain('Gemma model"')
 })
+
+it('offers native tool proposals for the qualified multimodal Gemma models only', () => {
+  for (const initialPreset of ['full','gpu-e4b']) {
+    expect(renderToStaticMarkup(<Gemma4Panel initialPreset={initialPreset} />)).toContain('Native tool proposals')
+  }
+  for (const initialPreset of ['full-e4b','e2b','e4b']) {
+    expect(renderToStaticMarkup(<Gemma4Panel initialPreset={initialPreset} />)).not.toContain('Native tool proposals')
+  }
+})

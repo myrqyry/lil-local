@@ -12,6 +12,8 @@ import type {
   LiteRtLmWorkerPrompt,
   LiteRtLmWorkerRequest,
   LiteRtLmWorkerResponse,
+  LiteRtLmWorkerToolCall,
+  LiteRtLmWorkerTool,
 } from './protocol';
 
 interface WorkerScope {
@@ -40,7 +42,7 @@ interface LiteRtLmEngine {
 }
 
 interface LiteRtLmConversation {
-  sendMessage(message: Message): Promise<{ text?: string }>;
+  sendMessage(message: Message): Promise<Message>;
   sendMessageStreaming(message: Message): ReadableStream<Message>;
   cancel(): void;
   delete(): Promise<void>;
@@ -115,6 +117,11 @@ function buildConversationConfig(config?: LiteRtLmWorkerGenerationConfig): Conve
     conversationConfig.preface ??= {};
     conversationConfig.preface.extra_context = {enable_thinking: config.enableThinking};
   }
+  if (config?.tools?.length) {
+    conversationConfig.preface ??= {};
+    conversationConfig.preface.tools = config.tools;
+    conversationConfig.enableConstrainedDecoding = config.enableConstrainedDecoding ?? true;
+  }
   return Object.keys(conversationConfig).length > 0 ? conversationConfig : undefined;
 }
 
@@ -175,6 +182,40 @@ function toLiteRtLmContent(prompt: LiteRtLmWorkerPrompt): Message['content'] {
   });
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function toolNames(tools: LiteRtLmWorkerTool[]): Set<string> {
+  const names = new Set<string>();
+  for (const tool of tools) {
+    if (!isRecord(tool)) throw new Error('Native tool declaration must be an object');
+    const declaration = 'function' in tool ? tool.function : tool;
+    if (!isRecord(declaration)) throw new Error('Native function declaration must be an object');
+    const name = declaration.name;
+    if (typeof name !== 'string' || !name || names.has(name)) {
+      throw new Error('Native tool declarations require unique nonempty names');
+    }
+    names.add(name);
+  }
+  return names;
+}
+
+function readNativeCalls(value: unknown, names: Set<string>): LiteRtLmWorkerToolCall[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new Error('Native tool_calls must be an array');
+  return value.map(call => {
+    if (!isRecord(call) || call.type !== 'function' || !isRecord(call.function)) {
+      throw new Error('Malformed native tool call');
+    }
+    const {name, arguments: args} = call.function;
+    if (typeof name !== 'string' || !names.has(name)) throw new Error('Native call uses an undeclared tool');
+    if (!isRecord(args)) throw new Error('Native tool arguments must be an object');
+    // Semantic/schema/authorization checks belong to the consumer. Never execute.
+    return {name, arguments: args};
+  });
+}
+
 async function generateLiteRtLm(
   id: string,
   prompt: LiteRtLmWorkerPrompt,
@@ -183,6 +224,16 @@ async function generateLiteRtLm(
   if (cancelledGenerations.has(id)) return;
   if (!liteRtLmEngine) throw new Error('LiteRT-LM is not loaded');
   const sessionId = config?.sessionId;
+  const structured = config?.tools !== undefined;
+  if (structured && (!Array.isArray(config.tools) || !config.tools.length)) {
+    throw new Error('Native tool generation requires at least one tool');
+  }
+  if (structured && (sessionId !== undefined || config?.history?.length)) {
+    throw new Error('Native tool proposals are one-shot; retained sessions and replayed history are not supported');
+  }
+  if (!structured && config?.enableConstrainedDecoding) throw new Error('Native constrained decoding requires tool declarations');
+  const names = structured ? toolNames(config!.tools!) : undefined;
+  let toolCalls: LiteRtLmWorkerToolCall[] | undefined;
   if (sessionId !== undefined && (!/^[a-zA-Z0-9_-]{1,100}$/.test(sessionId))) {
     throw new Error('sessionId must be 1–100 letters, digits, underscores or hyphens');
   }
@@ -213,15 +264,27 @@ async function generateLiteRtLm(
   let generationError: unknown;
   try {
     await replayHistory(conversation, config?.history);
-    await streamResponse(
-      conversation.sendMessageStreaming({ role: 'user', content: toLiteRtLmContent(prompt) }),
-      (message) => {
+    const input: Message = { role: 'user', content: toLiteRtLmContent(prompt) };
+    if (names) {
+      // The SDK's nonstreaming response is the verified native tool-call
+      // envelope. Buffer proposals until completed inference and cleanup attempt.
+      const message = await conversation.sendMessage(input);
+      if (!cancelledGenerations.has(id)) {
+        toolCalls = readNativeCalls(message.tool_calls, names);
         const reasoning = extractReasoning(message);
         if (reasoning) emit({ type: 'reasoning', id, text: reasoning });
         const text = extractText(message);
         if (text) emit({ type: 'token', id, text });
-      },
-    );
+      }
+    } else {
+      await streamResponse(conversation.sendMessageStreaming(input), message => {
+        if (message.tool_calls?.length) throw new Error('Unexpected native tool calls in text generation');
+        const reasoning = extractReasoning(message);
+        if (reasoning) emit({ type: 'reasoning', id, text: reasoning });
+        const text = extractText(message);
+        if (text) emit({ type: 'token', id, text });
+      });
+    }
     // Native performance data is advisory; a failed stats query must never
     // erase an otherwise successful generation. Only multi-turn sessions
     // expose this telemetry to the playground.
@@ -293,7 +356,7 @@ async function generateLiteRtLm(
   // Cleanup settles before the terminal event so cancellation can still win
   // during teardown, but cleanup failure cannot erase successful inference.
   if (!cancelledGenerations.has(id)) {
-    emit({ type: 'complete', id });
+    emit({ type: 'complete', id, ...(toolCalls !== undefined ? {toolCalls} : {}) });
   }
 }
 

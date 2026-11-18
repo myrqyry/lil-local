@@ -567,4 +567,77 @@ describe('LiteRT-LM worker dispatch', () => {
     }));
     expect(messages).toContainEqual({ type: 'ready' });
   });
+  it('returns completed native calls as one batch, not token text', async () => {
+    const {scope,messages}=await bootWorker();
+    send(scope,{type:'load',model:'gemma.litertlm'});
+    await flushWorker();
+    const tools=[{name:'speak',parameters:{type:'object' as const,properties:{text:{type:'string' as const}},required:['text']}}];
+    liteRt.sendMessage.mockResolvedValueOnce({role:'model',content:'',tool_calls:[{type:'function',function:{name:'speak',arguments:{text:'323'}}}]});
+    send(scope,{type:'generate',id:'tools',prompt:'17 times 19?',config:{tools,enableConstrainedDecoding:true,enableThinking:false,systemPrompt:'Use the tool.'}});
+    await flushWorker();
+    expect(liteRt.createConversation).toHaveBeenCalledWith({enableConstrainedDecoding:true,preface:{tools,messages:[{role:'system',content:'Use the tool.'}],extra_context:{enable_thinking:false}}});
+    expect(messages).toContainEqual({type:'complete',id:'tools',toolCalls:[{name:'speak',arguments:{text:'323'}}]});
+    expect(messages.some(m=>m.type==='token')).toBe(false);
+  });
+
+  it('rejects an undeclared native call without exposing a partial result',async()=>{
+    const {scope,messages}=await bootWorker();
+    send(scope,{type:'load',model:'gemma.litertlm'});await flushWorker();
+    liteRt.sendMessage.mockResolvedValueOnce({role:'model',tool_calls:[{type:'function',function:{name:'unknown',arguments:{}}}]});
+    send(scope,{type:'generate',id:'bad',prompt:'hi',config:{tools:[{name:'speak'}]}});
+    await flushWorker();
+    expect(messages).toContainEqual({type:'error',id:'bad',message:expect.stringContaining('undeclared')});
+    expect(messages.some(m=>m.type==='complete')).toBe(false);
+  });
+
+  it('does not publish native calls after cancellation',async()=>{
+    const {scope,messages}=await bootWorker();
+    send(scope,{type:'load',model:'gemma.litertlm'});await flushWorker();
+    let finish:(value:unknown)=>void=()=>{};
+    liteRt.sendMessage.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve}));
+    send(scope,{type:'generate',id:'cancel-tools',prompt:'hi',config:{tools:[{name:'speak'}]}});
+    await flushWorker();
+    send(scope,{type:'cancel',id:'cancel-tools'});
+    finish({role:'model',tool_calls:[{type:'function',function:{name:'speak',arguments:{}}}]});
+    await flushWorker();
+    expect(messages).toContainEqual({type:'cancelled',id:'cancel-tools'});
+    expect(messages.some(m=>m.type==='complete')).toBe(false);
+  });
+
+  it('rejects retained chat and history for one-shot native tool proposals',async()=>{
+    const {scope,messages}=await bootWorker();
+    send(scope,{type:'load',model:'gemma.litertlm'});await flushWorker();
+    send(scope,{type:'generate',id:'chat-tools',prompt:'hi',config:{tools:[{name:'speak'}],sessionId:'chat'}});
+    await flushWorker();
+    expect(messages).toContainEqual({type:'error',id:'chat-tools',message:expect.stringContaining('one-shot')});
+    expect(liteRt.createConversation).not.toHaveBeenCalled();
+  });
+
+  it('preserves multiple complete calls and supports an ordinary reply without a call',async()=>{
+    const {scope,messages}=await bootWorker();
+    send(scope,{type:'load',model:'gemma.litertlm'});await flushWorker();
+    const config={tools:[{name:'speak'},{name:'pause'}]};
+    liteRt.sendMessage.mockResolvedValueOnce({role:'model',content:'',tool_calls:[
+      {type:'function',function:{name:'speak',arguments:{text:'hello'}}},
+      {type:'function',function:{name:'pause',arguments:{}}},
+    ]});
+    send(scope,{type:'generate',id:'batch',prompt:'hi',config});await flushWorker();
+    expect(messages).toContainEqual({type:'complete',id:'batch',toolCalls:[
+      {name:'speak',arguments:{text:'hello'}},{name:'pause',arguments:{}},
+    ]});
+    liteRt.sendMessage.mockResolvedValueOnce({role:'model',content:'No action needed.'});
+    send(scope,{type:'generate',id:'none',prompt:'hi',config});await flushWorker();
+    expect(messages).toContainEqual({type:'token',id:'none',text:'No action needed.'});
+    expect(messages).toContainEqual({type:'complete',id:'none',toolCalls:[]});
+  });
+
+  it('rejects malformed argument objects rather than repairing JSON strings',async()=>{
+    const {scope,messages}=await bootWorker();
+    send(scope,{type:'load',model:'gemma.litertlm'});await flushWorker();
+    liteRt.sendMessage.mockResolvedValueOnce({role:'model',tool_calls:[{type:'function',function:{name:'speak',arguments:'{}'}}]});
+    send(scope,{type:'generate',id:'malformed',prompt:'hi',config:{tools:[{name:'speak'}]}});await flushWorker();
+    expect(messages).toContainEqual({type:'error',id:'malformed',message:expect.stringContaining('arguments must be an object')});
+    expect(messages.some(m=>m.type==='complete')).toBe(false);
+  });
+
 });

@@ -91,3 +91,22 @@ claimed by these tests.
 **Evidence / references:** arXiv:2610.39761v1; `packages/text-gen/src/speculation.ts`; `packages/text-gen/src/speculation.test.ts`; `docs/verification/2026-11-02-gpu-resident-speculation-cutting.md`.
 
 **Supersedes:** none
+
+## 2026-11-18 — Native tool proposals are the structured action path
+
+**Decision:** Expose native LiteRT-LM declarations and constrained decoding
+through the existing text-gen worker via generateWithTools, not prompt-only
+JSON or a parallel inference stack. Qualified full E2B and GPU E4B invoke
+native tools correctly, including real playground calls. Use one-shot
+proposal batches, explicitly separate text streaming and tool-result
+continuation. Reject undeclared tool names, invalid argument envelopes,
+cancelled/late batches and unsupported arbitrary jsonSchema. Native
+constraints do not replace caller schema validation or authorization.
+
+**Evidence / references:** docs/verification/2026-11-18-gemma4-native-tools.md,
+scripts/qa/gemma4-native-tools.cjs --shared, and the production browser
+smoke with LIL_LOCAL_GEMMA_TOOLS_PROBE=1. Eight shared-worker cases and
+both full browser UI runs passed. No model defaults or installed SDK changes.
+Veyax consumer migration is separate; do not treat native tool proposal
+support as qualification of its full planner, multiple simultaneous calls,
+thinking-plus-tools or multimodal tool use.

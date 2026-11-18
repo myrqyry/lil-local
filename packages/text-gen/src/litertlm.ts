@@ -15,6 +15,7 @@ export { getPinnedGemma4WebSource, getPinnedGemma4FullSource, getPinnedGemma4Gpu
 // Narrow worker client entry for browser LiteRT-LM consumers. Excludes the
 // Transformers.js 4 pipeline in the broad package barrel.
 import { LiteRtLmWorkerClient } from './worker/client'
+export type { LiteRtLmGenerationOptions } from './worker/client'
 export { LiteRtLmWorkerClient }
 export type {
   LiteRtLmWorkerLoadOptions,
@@ -22,6 +23,9 @@ export type {
   LiteRtLmWorkerPrompt,
   LiteRtLmWorkerPromptPart,
   LiteRtLmWorkerStats,
+  LiteRtLmWorkerTool,
+  LiteRtLmWorkerToolCall,
+  LiteRtLmWorkerToolResult,
 } from './worker/protocol'
 
 /**

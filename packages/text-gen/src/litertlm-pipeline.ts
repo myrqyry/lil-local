@@ -82,6 +82,8 @@ export interface LiteRtLmTextConfig extends TextGenerationConfig {
   seed?: number;
   history?: TextMessage[];
   tools?: Tool[];
+  /** Constrain the native tool-call format. Not arbitrary response JSON Schema. */
+  enableConstrainedDecoding?: boolean;
   onToken?: (text: string) => void;
   onReasoning?: (text: string) => void;
   /**
@@ -210,7 +212,10 @@ function buildConversationConfig(input: TextGenerationInput, config: LiteRtLmTex
     if (input.systemPrompt?.trim()) {
       conversationConfig.preface.messages = [{ role: 'system', content: input.systemPrompt }];
     }
-    if (config.tools?.length) conversationConfig.preface.tools = config.tools;
+    if (config.tools?.length) {
+      conversationConfig.preface.tools = config.tools;
+      conversationConfig.enableConstrainedDecoding = config.enableConstrainedDecoding ?? true;
+    }
   }
   return Object.keys(conversationConfig).length > 0 ? conversationConfig : undefined;
 }
@@ -258,8 +263,10 @@ async function readStream(
     // calls until the stream closes so consumers never receive a half-finished turn.
     // We intentionally do not invent OpenAI-style id/index delta merging that this
     // runtime does not expose.
+    if (signal?.aborted) throw new Error('CANCELLED');
     if (streamedToolCalls.length > 0) {
-      onToolCall?.(streamedToolCalls.map(normalizeToolCall));
+      if (!onToolCall) throw new InferenceError('OUTPUT_INVALID', 'Native tool calls require an onToolCall handler');
+      onToolCall(streamedToolCalls.map(normalizeToolCall));
     }
   } finally {
     reader.releaseLock();
@@ -505,6 +512,15 @@ export class LiteRtLmTextPipeline
   ): Promise<TextInferenceResult> {
     if (this.status !== 'ready') throw new Error('Pipeline not ready');
     if (!this.engine) throw new Error('LiteRT-LM pipeline not loaded');
+    if (config?.jsonSchema !== undefined) {
+      throw new Error('LiteRT-LM does not implement arbitrary response jsonSchema; use native tools or a supported JSON-constrained backend');
+    }
+    if (config?.tools?.length && !config.onToolCall) {
+      throw new Error('Native tools require an onToolCall handler');
+    }
+    if (config?.enableConstrainedDecoding && !config.tools?.length) {
+      throw new Error('Native constrained decoding requires tool declarations');
+    }
     this.status = 'running';
     const cfg = { ...DEFAULTS, ...config };
     let conversation: LiteRtLmConversation | null = null;

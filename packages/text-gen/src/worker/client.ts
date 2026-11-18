@@ -5,6 +5,8 @@ import type {
   LiteRtLmWorkerRequest,
   LiteRtLmWorkerResponse,
   LiteRtLmWorkerStats,
+  LiteRtLmWorkerTool,
+  LiteRtLmWorkerToolResult,
 } from './protocol';
 
 export interface LiteRtLmGenerationOptions extends LiteRtLmWorkerGenerationConfig {
@@ -20,7 +22,8 @@ interface WorkerLike {
 }
 
 interface PendingGeneration {
-  resolve: (value: string) => void;
+  resolve: (value: LiteRtLmWorkerToolResult) => void;
+  structured: boolean;
   reject: (reason: unknown) => void;
   onToken: ((text: string) => void) | undefined;
   onReasoning?: (text: string) => void;
@@ -191,12 +194,42 @@ export class LiteRtLmWorkerClient {
     signal?: AbortSignal,
     options: LiteRtLmGenerationOptions = {},
   ): Promise<string> {
+    if (options.tools !== undefined) {
+      return Promise.reject(new Error('Use generateWithTools for native tool proposals'));
+    }
+    return this.requestGeneration(prompt, onToken, signal, options, false).then(result => result.text);
+  }
+
+  /** Native one-shot tool proposals. No tool execution or JSON text repair.
+   * Constraint decoding defaults on. Ordinary textual replies have toolCalls: [].
+   */
+  generateWithTools(
+    prompt: LiteRtLmWorkerPrompt,
+    tools: LiteRtLmWorkerTool[],
+    signal?: AbortSignal,
+    options: Omit<LiteRtLmGenerationOptions, 'tools' | 'sessionId' | 'history'> = {},
+  ): Promise<LiteRtLmWorkerToolResult> {
+    if (!Array.isArray(tools) || tools.length === 0) {
+      return Promise.reject(new Error('Native tool generation requires at least one tool'));
+    }
+    return this.requestGeneration(prompt, undefined, signal, {
+      ...options, tools, enableConstrainedDecoding: options.enableConstrainedDecoding ?? true,
+    }, true);
+  }
+
+  private requestGeneration(
+    prompt: LiteRtLmWorkerPrompt,
+    onToken: ((text: string) => void) | undefined,
+    signal: AbortSignal | undefined,
+    options: LiteRtLmGenerationOptions,
+    structured: boolean,
+  ): Promise<LiteRtLmWorkerToolResult> {
     const id = String(++this.nextId);
     if (this.disposed) return Promise.reject(new Error('LiteRT-LM worker client is disposed'));
     if (signal?.aborted) return Promise.reject(createAbortError());
     const { onReasoning, onStats, ...config } = options;
     const hasConfig = Object.keys(config).length > 0;
-    return new Promise<string>((resolve, reject) => {
+    return new Promise<LiteRtLmWorkerToolResult>((resolve, reject) => {
       const abort = (): void => {
         this.worker.postMessage({ type: 'cancel', id });
         this.pending.delete(id);
@@ -206,7 +239,7 @@ export class LiteRtLmWorkerClient {
       const cleanup = (): void => {
         signal?.removeEventListener('abort', abort);
       };
-      const pending: PendingGeneration = { resolve, reject, onToken, onReasoning, onStats, result: '', cleanup };
+      const pending: PendingGeneration = { resolve, reject, onToken, onReasoning, onStats, result: '', cleanup, structured };
       this.pending.set(id, pending);
       signal?.addEventListener('abort', abort, { once: true });
       this.worker.postMessage({ type: 'generate', id, prompt, ...(hasConfig ? { config } : {}) });
@@ -284,7 +317,13 @@ export class LiteRtLmWorkerClient {
           if (pending) {
             this.pending.delete(message.id);
             pending.cleanup();
-            pending.resolve(pending.result);
+            if (pending.structured && !Array.isArray(message.toolCalls)) {
+              pending.reject(new Error('Worker did not return a structured completion'));
+            } else if (!pending.structured && message.toolCalls !== undefined) {
+              pending.reject(new Error('Unexpected structured completion in text generation'));
+            } else {
+              pending.resolve({ text: pending.result, toolCalls: message.toolCalls ?? [] });
+            }
           }
         }
         break;

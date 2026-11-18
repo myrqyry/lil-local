@@ -1,3 +1,17 @@
+import type { Tool } from '@litert-lm/core';
+
+export interface LiteRtLmWorkerToolCall {
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
+export interface LiteRtLmWorkerToolResult {
+  text: string;
+  toolCalls: LiteRtLmWorkerToolCall[];
+}
+
+export type LiteRtLmWorkerTool = Tool;
+
 export interface LiteRtLmWorkerMessage {
   role: 'user' | 'assistant' | 'model';
   content: string;
@@ -16,6 +30,9 @@ export interface LiteRtLmWorkerGenerationConfig {
   sessionId?: string;
   /** LiteRT-LM thinking mode is configured when the native conversation is created. */
   enableThinking?: boolean;
+  /** Native tools use a one-shot conversation and return a completed proposal batch. */
+  tools?: LiteRtLmWorkerTool[];
+  enableConstrainedDecoding?: boolean;
 }
 
 export type LiteRtLmWorkerEngine = 'litert-lm' | 'mediapipe';
@@ -90,7 +107,7 @@ export type LiteRtLmWorkerResponse =
   | { type: 'token'; id: string; text: string }
   | { type: 'reasoning'; id: string; text: string }
   | { type: 'stats'; id: string; data: LiteRtLmWorkerStats }
-  | { type: 'complete'; id: string }
+  | { type: 'complete'; id: string; toolCalls?: LiteRtLmWorkerToolCall[] }
   | { type: 'cancelled'; id: string }
   | { type: 'error'; id?: string; message: string }
   | { type: 'disposed' };

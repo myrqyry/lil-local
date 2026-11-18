@@ -178,6 +178,7 @@ export const gemma4E2bManifest: ModelManifest = {
       'Browser native multi-turn chat returned previous user code',
       'Full E2B recognized actual 64x64 yellow PNG as Yellow',
       'Full E2B transcribed actual canonical 16 kHz mono WAV containing banana',
+      'Shared worker native one-shot tool calls returned correct speech and pause proposals (two declared tools, thinking off, NVIDIA Turing Chrome Beta)',
     ] },
   },
 };
@@ -206,6 +207,7 @@ export const gemma4E4bGpuManifest: ModelManifest = {
       'Actual PNG recognized as Yellow',
       'Canonical 16 kHz mono WAV transcribed The secret word is banana.',
       'Native new chat and unload completed',
+      'Shared worker native one-shot tool calls returned correct speech and pause proposals (two declared tools, thinking off)',
     ] },
   },
 };

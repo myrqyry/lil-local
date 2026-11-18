@@ -13,7 +13,7 @@ import {
   type LiteRtLmWorkerLoadOptions,
   type LiteRtLmWorkerPrompt,
 } from '@lil-local/text-gen'
-import { LiteRtLmTextPipeline as NarrowLiteRtLmTextPipeline, type LiteRtLmTextConfig as NarrowLiteRtLmTextConfig } from '@lil-local/text-gen/litertlm'
+import { LiteRtLmTextPipeline as NarrowLiteRtLmTextPipeline, type LiteRtLmTextConfig as NarrowLiteRtLmTextConfig, type LiteRtLmWorkerTool, type LiteRtLmWorkerToolResult, type LiteRtLmWorkerClient as NarrowWorkerClient } from '@lil-local/text-gen/litertlm'
 import { createEmbeddingGemma2Substrate, formatEmbeddingGemma2Text } from '@lil-local/embedding-litertlm'
 import {createLanguageDetectorSubstrate,LANGUAGE_DETECTOR_MODEL,type LanguageDetectionResult} from '@lil-local/text-mediapipe'
 import { createUniversalRetrievalSubstrate, type UniversalRetrievalInput } from '@lil-local/retrieval-mediapipe'
@@ -269,3 +269,12 @@ export const moGeDispose = releaseMoGeModels
 export const moGeCanonicalDepth = moGeGeometryToDepthFrame
 export const moGePinnedRevision: string = MOGE_REVISION
 export type ExternalMoGeGeometry = MoGeGeometry
+
+
+// Compile against the packed public narrow worker surface, never a source path.
+export function proposeNativeTool(client: NarrowWorkerClient): Promise<LiteRtLmWorkerToolResult> {
+  const tools: LiteRtLmWorkerTool[] = [{name:'record_answer',parameters:{
+    type:'object',properties:{answer:{type:'string'}},required:['answer'],
+  }}]
+  return client.generateWithTools('What is 2+2?', tools, undefined, {enableThinking:false})
+}

@@ -353,6 +353,62 @@ pnpm dev
 
 The development command starts Lil Local from `apps/playground`.
 
+### Native LiteRT-LM tool proposals
+
+The existing shared browser worker exposes native function calling through
+`generateWithTools`. This uses the SDK's tool declarations and constrained
+decoding rather than teaching a model to emit an arbitrary JSON action plan.
+
+```ts
+import {
+  createClassicLiteRtLmWorkerClient,
+  type LiteRtLmWorkerTool,
+} from '@lil-local/text-gen/litertlm'
+
+const client = createClassicLiteRtLmWorkerClient()
+try {
+  await client.load(localModelFile, {
+    engine: 'litert-lm',
+    wasmBase: new URL('/vendor/litert-lm-0.19.0/', location.href).href,
+  })
+  const tools: LiteRtLmWorkerTool[] = [{
+    name: 'record_answer',
+    parameters: {
+      type: 'object',
+      properties: { answer: { type: 'string' } },
+      required: ['answer'],
+    },
+  }]
+  const result = await client.generateWithTools('What is 17 times 19?', tools, undefined, {
+    enableThinking: false,
+    enableConstrainedDecoding: true, // default for native tools
+  })
+  console.log(result.text, result.toolCalls)
+} finally {
+  client.dispose()
+}
+```
+
+Use the already-qualified full E2B or GPU E4B checkpoint. The result is a
+completed proposal batch, with `toolCalls: []` for an ordinary text reply.
+The shared worker rejects undeclared names and non-object arguments, and
+does not expose partial or cancelled call batches. The consumer must still
+validate argument schema, semantic constraints and authorization before
+executing anything. Native constraint controls are not a general arbitrary
+JSON Schema response guarantee. Tools are one-shot; retained chat sessions,
+tool-result continuation and streaming tool deltas are not implemented on
+this API. Ordinary `generate()` stays a text stream and returns a string.
+
+The Gemma playground offers **Generation settings → Native tool proposals**
+for the two qualified artifacts, including editable tool declarations.
+It displays the result object without executing proposed functions.
+Turning that mode on/off starts a fresh chat. The text-pipeline API also
+forwards the SDK constraint option and requires an `onToolCall` handler
+when tools are declared; unsupported arbitrary `jsonSchema` is rejected
+instead of silently ignored. See
+[the verification record](docs/verification/2026-11-18-gemma4-native-tools.md)
+for the exact tested hardware and limitations.
+
 ### MediaPipe worker engine
 
 `@lil-local/text-gen` also exposes a shared worker surface with an

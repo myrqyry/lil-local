@@ -382,6 +382,33 @@ describe("LiteRtLmTextPipeline", () => {
     expect(mockSendMessageStreaming).toHaveBeenCalled();
   });
 
+  it("does not silently ignore an arbitrary JSON schema on LiteRT-LM", async () => {
+    const p = new LiteRtLmTextPipeline();
+    await p.load(fakeContext());
+    await expect(p.run({messages:[{role:"user",content:"Return an object"}]},{
+      jsonSchema:{type:"object"},
+    })).rejects.toThrow(/native tools/);
+    expect(mockCreateConversation).not.toHaveBeenCalled();
+  });
+
+  it("requires a result handler when declaring native tools", async () => {
+    const p = new LiteRtLmTextPipeline();
+    await p.load(fakeContext());
+    await expect(p.run({messages:[{role:"user",content:"Use the tool"}]},{
+      tools:[{name:"record_answer"}],
+    })).rejects.toThrow(/onToolCall/);
+    expect(mockCreateConversation).not.toHaveBeenCalled();
+  });
+
+  it("rejects constraint-only settings without tool declarations", async () => {
+    const p = new LiteRtLmTextPipeline();
+    await p.load(fakeContext());
+    await expect(p.run({messages:[{role:"user",content:"Return an object"}]},{
+      enableConstrainedDecoding:true,
+    })).rejects.toThrow(/tool declarations/);
+    expect(mockCreateConversation).not.toHaveBeenCalled();
+  });
+
   it("passes tools through the preface and forwards streamed tool calls", async () => {
     const p = new LiteRtLmTextPipeline();
     await p.load(fakeContext());
@@ -422,6 +449,7 @@ describe("LiteRtLmTextPipeline", () => {
 
     expect(mockCreateConversation).toHaveBeenCalledWith(
       expect.objectContaining({
+        enableConstrainedDecoding: true,
         preface: expect.objectContaining({
           messages: [{ role: "system", content: "Use tools when needed." }],
           tools: [expect.objectContaining({ name: "calculate" })],

@@ -11,6 +11,7 @@ const artifacts={
  'gemma-4-E2B-it.litertlm':'181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c',
  'gemma-4-E4B-it-gpu.litertlm':'ea168f5a601b543e02712f9381f26b06ddc7d4cbe2406410387c82d69b995a60',
 };
+const shared=process.argv.includes('--shared');
 const version=JSON.parse(fs.readFileSync(sdk+'/package.json')).version;
 const wasmUtils=fs.realpathSync(path.join(sdk,'../../@litertjs/wasm-utils'));
 const source=root+'/packages/text-gen/src/worker';
@@ -20,8 +21,13 @@ const alias={'@litert-lm/core':sdk+'/dist/index.js','@litertjs/wasm-utils':wasmU
  const hash=crypto.createHash('sha256');
  for await (const chunk of fs.createReadStream(model)) hash.update(chunk);
  assert.equal(hash.digest('hex'),artifacts[path.basename(model)]);
+ if(shared){
+   await esbuild.build({entryPoints:[source+'/litertlm.worker.ts'],bundle:true,format:'iife',platform:'browser',alias,outfile:dir+'/worker.js'});
+   await esbuild.build({stdin:{contents:fs.readFileSync(path.join(__dirname,'gemma4-shared-tools.client.ts'),'utf8'),resolveDir:source,loader:'ts'},bundle:true,format:'iife',platform:'browser',outfile:dir+'/main.js'});
+ }else{
  await esbuild.build({stdin:{contents:fs.readFileSync(path.join(__dirname,'gemma4-native-tools.worker.ts'),'utf8'),resolveDir:source,loader:'ts'},bundle:true,format:'iife',platform:'browser',alias,outfile:dir+'/worker.js'});
  fs.writeFileSync(dir+'/main.js',"window.probe=()=>new Promise((resolve,reject)=>{const w=new Worker('/worker.js'); w.onmessage=e=>{w.terminate();resolve(e.data)};w.onerror=e=>{w.terminate();reject(Error(e.message))};w.postMessage(document.querySelector('input').files[0]);});");
+ }
  const server=http.createServer((req,res)=>{
  const url=req.url;
  if(url==='/'){res.setHeader('Content-Type','text/html');res.end('<input type="file"><script src="/main.js"></script>');return}
@@ -42,7 +48,7 @@ const alias={'@litert-lm/core':sdk+'/dist/index.js','@litertjs/wasm-utils':wasmU
  const a=await p.evaluate(async()=>{const a=await navigator.gpu?.requestAdapter();return a?{vendor:a.info.vendor,architecture:a.info.architecture}:null});console.log('ADAPTER',a);assert.equal(a?.vendor,'nvidia');
  const cdp=await p.context().newCDPSession(p);const {root}=await cdp.send('DOM.getDocument');const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'input'});await cdp.send('DOM.setFileInputFiles',{nodeId,files:[path.resolve(model)]});
  const report=await p.evaluate(mode=>window.probe(mode),'native-tools');
- console.log('REPORT',JSON.stringify({version,model:path.basename(model),cases:report}));
+ console.log('REPORT',JSON.stringify({version,shared,model:path.basename(model),cases:report}));
  assert.equal(report.length,4);
  for(const row of report){
    assert.equal(row.error,undefined);

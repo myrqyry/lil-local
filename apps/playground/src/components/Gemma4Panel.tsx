@@ -11,6 +11,8 @@ import {
   getPinnedGemma4GpuSource,
   type LiteRtLmWorkerPrompt,
   type LiteRtLmWorkerClient,
+  type LiteRtLmWorkerTool,
+  type LiteRtLmGenerationOptions,
 } from '@lil-local/text-gen/litertlm'
 import {canonicalWavBlob} from './gemma-audio'
 
@@ -21,6 +23,15 @@ const MODELS = [
   {id: 'e2b', label: 'Optimized E2B · Text only', manifest: gemma4E2bWebManifest, multimodal: false},
   {id: 'e4b', label: 'Optimized E4B · Text only', manifest: gemma4E4bWebManifest, multimodal: false},
 ] as const
+
+const EXAMPLE_TOOLS: LiteRtLmWorkerTool[] = [{
+  type: 'function',
+  function: {
+    name: 'record_answer',
+    description: 'Record the answer to the current question.',
+    parameters: {type: 'object', properties: {answer: {type: 'string'}}, required: ['answer']},
+  },
+}]
 
 type Stage = 'idle' | 'loading' | 'ready' | 'generating' | 'error'
 type ChatTurn = {role: 'user' | 'assistant'; text: string}
@@ -46,6 +57,8 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
   const [turns, setTurns] = useState<ChatTurn[]>([])
   const [activeQuestion, setActiveQuestion] = useState<string | null>(null)
   const [thinking, setThinking] = useState(false)
+  const [toolMode, setToolMode] = useState(false)
+  const [toolDeclarations, setToolDeclarations] = useState(() => JSON.stringify(EXAMPLE_TOOLS, null, 2))
   const [stats, setStats] = useState<ChatStats | null>(null)
   const [error, setError] = useState('')
   const clientRef = useRef<LiteRtLmWorkerClient | null>(null)
@@ -56,6 +69,8 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
   const sessionCounterRef = useRef(0)
 
   const model = MODELS.find(item => item.id === modelId) ?? MODELS[0]
+  const toolsAvailable = model.id === 'full' || model.id === 'gpu-e4b'
+  const useTools = toolsAvailable && toolMode
   const modelAsset = model.manifest.assets[0]
   const expectedFileName = modelAsset?.path.split('/').pop() ?? ''
   const remoteBytes = modelAsset?.bytes ?? 0
@@ -146,7 +161,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
       return
     }
     if (!model.multimodal && (imageFile || audioFile)) {
-      setError('Choose the full E2B model for image/audio input.')
+      setError('Choose a multimodal Gemma model for image/audio input.')
       return
     }
     if (imageFile && (!['image/png','image/jpeg','image/webp'].includes(imageFile.type) || imageFile.size > 8_000_000)) {
@@ -170,31 +185,42 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
       const content: LiteRtLmWorkerPrompt = !submittedImage && !submittedAudio
         ? question
         : [
-          {type: 'text', text: question},
           ...(submittedImage ? [{type: 'image' as const, data: submittedImage}] : []),
+          {type: 'text', text: question},
           ...(submittedAudio ? [{type: 'audio' as const, data: await canonicalWavBlob(submittedAudio)}] : []),
         ]
-      const result = await client.generate(
-        content,
-        text => { if (generation === generationRef.current) setOutput(previous => previous + text) },
-        controller.signal,
-        {
-          maxOutputTokens: maxTokens,
-          sessionId,
-          ...(thinking ? {enableThinking: true} : {}),
-          onReasoning: text => {
-            if (generation === generationRef.current && !controller.signal.aborted) {
-              setReasoning(previous => previous + text)
-            }
-          },
-          onStats: data => {
-            if (generation === generationRef.current && !controller.signal.aborted) setStats(data)
-          },
+      const options: LiteRtLmGenerationOptions = {
+        maxOutputTokens: maxTokens,
+        enableThinking: thinking,
+        onReasoning: text => {
+          if (generation === generationRef.current && !controller.signal.aborted) {
+            setReasoning(previous => previous + text)
+          }
         },
-      )
+      }
+      let result: string
+      if (useTools) {
+        // Input is declarations, never code or an implementation. Native tool
+        // proposals are a separate one-shot mode, not an executable chat.
+        const tools = JSON.parse(toolDeclarations) as LiteRtLmWorkerTool[]
+        if (!Array.isArray(tools) || !tools.length) throw new Error('Enter a nonempty array of tool declarations.')
+        const response = await client.generateWithTools(content, tools, controller.signal, {
+          ...options,
+          systemPrompt: 'Use the provided tools to fulfill the request. Call only the relevant tools. Never invent actions.',
+        })
+        result = JSON.stringify(response, null, 2)
+      } else {
+        result = await client.generate(content,
+          text => { if (generation === generationRef.current) setOutput(previous => previous + text) },
+          controller.signal,
+          {...options, sessionId, onStats: data => {
+            if (generation === generationRef.current && !controller.signal.aborted) setStats(data)
+          }},
+        )
+      }
       if (generation === generationRef.current && !controller.signal.aborted) {
         setOutput(result)
-        setTurns(previous => [...previous, {role: 'user', text: question}, {role: 'assistant', text: result}])
+        if (!useTools) setTurns(previous => [...previous, {role: 'user', text: question}, {role: 'assistant', text: result}])
         setActiveQuestion(null)
         setPrompt('')
         setImageFile(null)
@@ -236,6 +262,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         onChange={event => {
           unload()
           setModelId(event.target.value as 'full'|'full-e4b'|'gpu-e4b'|'e2b'|'e4b')
+          setToolMode(false)
           setModelFile(null)
           setError('')
         }}
@@ -290,6 +317,12 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         />
         Enable thinking (starts a new chat)
       </label>
+        {toolsAvailable && <label className="mt-2 flex items-center gap-2">
+          <input type="checkbox" aria-label="Native tool proposals" checked={useTools}
+            disabled={stage === 'loading' || stage === 'generating'}
+            onChange={event => {newChat(); setToolMode(event.target.checked)}}/>
+          Native tool proposals (one-shot)
+        </label>}
         <label className="mt-2 flex items-center gap-2">Max output tokens
           <input aria-label="Gemma max output tokens" type="number" min={1} max={512} value={maxTokens}
             disabled={stage === 'generating' || turns.length > 0}
@@ -326,6 +359,13 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         {audioFile && <span>Selected: {audioFile.name}</span>}
       </label>
     </div>}
+    {useTools && <label className="block text-xs text-on-surface-variant">
+      Tool declarations (JSON array)
+      <textarea aria-label="Gemma tool declarations" rows={7} spellCheck={false} value={toolDeclarations}
+        disabled={stage === 'generating'} onChange={event => setToolDeclarations(event.target.value)}
+        className="mt-1 w-full rounded-lg border border-outline bg-surface-container p-2 font-mono text-xs text-on-surface"/>
+      <span>Native constrained decoding; proposed calls are displayed, never executed. Each request starts fresh.</span>
+    </label>}
     <label className="block text-xs text-on-surface-variant">Prompt
       <textarea aria-label="Gemma prompt" rows={3} value={prompt}
         onChange={event => setPrompt(event.target.value)}

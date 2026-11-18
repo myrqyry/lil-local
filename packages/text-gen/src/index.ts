@@ -14,6 +14,7 @@ export {
   gemma4E4bGpuManifest,
   selectTextGenerationManifest,
 } from './manifest'
+export type { LiteRtLmGenerationOptions } from './worker/client'
 export { LiteRtLmWorkerClient } from './worker/client'
 export {
   AdaptiveSpeculationController,
@@ -41,6 +42,9 @@ export type {
   LiteRtLmWorkerPrompt,
   LiteRtLmWorkerPromptPart,
   LiteRtLmWorkerStats,
+  LiteRtLmWorkerTool,
+  LiteRtLmWorkerToolCall,
+  LiteRtLmWorkerToolResult,
 } from './worker/protocol'
 export type {
   TextGenerationInput,

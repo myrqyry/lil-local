@@ -250,6 +250,33 @@ try {
       console.log('REAL_GEMMA_AUDIO',JSON.stringify(audioAnswer))
       await page.locator('button[aria-label="New Gemma chat"]').click()
     }
+    if(process.env.LIL_LOCAL_GEMMA_TOOLS_PROBE==='1'){
+      if(variant!=='full'&&variant!=='gpu-e4b')throw new Error('Native tools probe requires qualified Gemma variant')
+      await page.locator('[aria-label="Native tool proposals"]').check()
+      await page.locator('[aria-label="Gemma max output tokens"]').fill('256')
+      await page.locator('[aria-label="Gemma tool declarations"]').fill(JSON.stringify([
+        {type:'function',function:{name:'speak',description:'Say a short answer to the viewer.',parameters:{type:'object',properties:{text:{type:'string'}},required:['text']}}},
+        {type:'function',function:{name:'pause_youtube_video',description:'Pause the current video when requested.',parameters:{type:'object',properties:{}}}},
+      ]))
+      for(const [prompt,fn] of [['What is 17 times 19?','speak'],['Pause the YouTube video now.','pause_youtube_video']]){
+        await page.locator('[aria-label="Gemma prompt"]').fill(prompt)
+        await page.locator('[aria-label="Generate with Gemma locally"]').click()
+        await page.waitForFunction(()=>{
+          const status=document.querySelector('[role="status"]')?.textContent||''
+          return status.includes('Gemma status: ready') || status.includes('Gemma status: error')
+        },null,{timeout:240000})
+        const alerts=await page.locator('[role="alert"]').allTextContents()
+        if(alerts.length)throw new Error('Native tool UI: '+alerts.join('; '))
+        const result=JSON.parse(await page.locator('[aria-label="Gemma model output"]').textContent())
+        if(result.toolCalls.length!==1||result.toolCalls[0].name!==fn||
+          (fn==='speak'?!/\b323\b/.test(result.toolCalls[0].arguments.text):Object.keys(result.toolCalls[0].arguments).length!==0)){
+          throw new Error('Incorrect native tool proposal: '+JSON.stringify(result))
+        }
+        console.log('REAL_GEMMA_TOOL',JSON.stringify(result))
+      }
+      await page.locator('[aria-label="Native tool proposals"]').uncheck()
+      if((await page.locator('[aria-label="Gemma chat history"]').textContent())?.trim())throw new Error('Tool mode leaked into native chat')
+    }
     if(process.env.LIL_LOCAL_GEMMA_THINKING_PROBE==='1'){
       await page.locator('[aria-label="Enable thinking"]').check()
       await page.locator('input[aria-label="Gemma max output tokens"]').fill('256')
