@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest'
-import {gemma4E2bManifest, gemma4E4bManifest, gemma4E2bWebManifest, gemma4E4bWebManifest} from './manifest'
-import {getPinnedGemma4WebSource, getPinnedGemma4FullSource} from './gemma4-web'
+import {gemma4E2bManifest, gemma4E4bManifest, gemma4E4bGpuManifest, gemma4E2bWebManifest, gemma4E4bWebManifest} from './manifest'
+import {getPinnedGemma4WebSource, getPinnedGemma4FullSource, getPinnedGemma4GpuSource} from './gemma4-web'
 
 describe('Official Gemma 4 browser artifacts', () => {
   it('selects the pinned optimized text-only E2B artifact, not the full multimodal model', () => {
@@ -67,4 +67,23 @@ describe('Official Gemma 4 browser artifacts', () => {
 it('accepts the independently pinned full E4B artifact through the same native path', () => {
   expect(getPinnedGemma4FullSource(gemma4E4bManifest)).toBe('hf://litert-community/gemma-4-E4B-it-litert-lm@2eee7ac325f20eb8c9ac1d0e972f7c84663062da/gemma-4-E4B-it.litertlm')
   expect(() => getPinnedGemma4FullSource(gemma4E4bWebManifest)).toThrow()
+})
+
+it('distinguishes the publisher GPU multimodal E4B from both full and text-only web artifacts', () => {
+  expect(gemma4E4bGpuManifest.assets[0]).toMatchObject({
+    bytes: 3_310_938_740,
+    sha256: 'ea168f5a601b543e02712f9381f26b06ddc7d4cbe2406410387c82d69b995a60',
+  })
+  expect(gemma4E4bGpuManifest.capabilities).toEqual(
+    ['text-generation', 'image-text-to-text', 'speech-to-text'])
+  expect(gemma4E4bGpuManifest.backends).toEqual({webgpu: true})
+  expect(gemma4E4bGpuManifest.verification).toMatchObject({
+    assets: 'pass', compile: 'pass', inference: 'pass', output: 'pass',
+    qualification: 'limited', upstreamRevision: 'f254b5ba6e36f7d89cc7892e268e9877bc20f0a0',
+  })
+  expect(getPinnedGemma4GpuSource(gemma4E4bGpuManifest)).toBe(
+    'hf://litert-community/gemma-4-E4B-it-litert-lm@f254b5ba6e36f7d89cc7892e268e9877bc20f0a0/gemma-4-E4B-it-gpu.litertlm')
+  expect(() => getPinnedGemma4GpuSource(gemma4E4bWebManifest)).toThrow()
+  expect(() => getPinnedGemma4FullSource(gemma4E4bGpuManifest)).toThrow()
+  expect(() => getPinnedGemma4WebSource(gemma4E4bGpuManifest)).toThrow()
 })

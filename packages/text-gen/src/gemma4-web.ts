@@ -27,3 +27,13 @@ export function getPinnedGemma4FullSource(manifest: ModelManifest): string {
   }
   return 'hf://' + match[1] + '@' + match[2] + '/' + match[3]
 }
+
+/** Distinct browser-optimized E4B package with multimodal encoder sections. */
+export function getPinnedGemma4GpuSource(manifest: ModelManifest): string {
+  const path = manifest.assets.find(asset => asset.id === 'model')?.path
+  const match = path?.match(/^(litert-community\/gemma-4-E4B-it-litert-lm)\/resolve\/([0-9a-f]{40})\/(gemma-4-E4B-it-gpu\.litertlm)$/)
+  if (!match || manifest.modelId !== 'gemma-4-e4b-it-gpu') {
+    throw new Error('GPU Gemma 4 requires the pinned E4B GPU multimodal artifact')
+  }
+  return 'hf://' + match[1] + '@' + match[2] + '/' + match[3]
+}

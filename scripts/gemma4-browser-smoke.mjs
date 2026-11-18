@@ -28,6 +28,11 @@ const checks = {
     bytes: 3_659_530_240,
     sha256: '0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0',
   },
+  'gpu-e4b': {
+    name: 'gemma-4-E4B-it-gpu.litertlm',
+    bytes: 3_310_938_740,
+    sha256: 'ea168f5a601b543e02712f9381f26b06ddc7d4cbe2406410387c82d69b995a60',
+  },
   e2b: {
     name: 'gemma-4-E2B-it-web.litertlm',
     bytes: 2_008_432_640,
@@ -39,7 +44,7 @@ const checks = {
     sha256: '3904d826d5dddd25ea173e85204caec09e68ba038116e9b992b69cbdc94f57a0',
   },
 }
-if (!(variant in checks)) throw new Error('LIL_LOCAL_GEMMA_VARIANT must be full, full-e4b, e2b or e4b')
+if (!(variant in checks)) throw new Error('LIL_LOCAL_GEMMA_VARIANT must be full, full-e4b, gpu-e4b, e2b or e4b')
 const expectedName = checks[variant].name
 const expectedBytes = checks[variant].bytes
 const expectedDigest = checks[variant].sha256
@@ -93,7 +98,7 @@ try {
     if(entry.type()==='error'||process.env.LIL_LOCAL_GEMMA_VERBOSE==='1')console.log('BROWSER_'+entry.type().toUpperCase()+' '+entry.text().slice(0,2000))
   })
   await page.goto(origin,{waitUntil:'domcontentloaded'})
-  const card=page.getByRole('button',{name:variant==='full-e4b'?'Open Gemma 4 E4B · Full (experimental)':variant==='e2b'?'Open Gemma 4 E2B · Web':variant==='e4b'?'Open Gemma 4 E4B · Web':'Open Gemma 4 E2B · Full',exact:true})
+  const card=page.getByRole('button',{name:variant==='gpu-e4b'?'Open Gemma 4 E4B · GPU':variant==='full-e4b'?'Open Gemma 4 E4B · Full (experimental)':variant==='e2b'?'Open Gemma 4 E2B · Web':variant==='e4b'?'Open Gemma 4 E4B · Web':'Open Gemma 4 E2B · Full',exact:true})
   await card.waitFor({timeout:20000})
   if(requests.some(url=>url.includes('gemma-4-E2B-it')||url.includes('gemma-4-E4B-it')))throw new Error('Checkpoint fetched before user action')
   await card.click()
@@ -175,7 +180,7 @@ try {
       throw new Error('New chat left prior messages visible')
     }
     console.log('NEW_CHAT_CLEARED')
-    if(variant === 'full'||variant === 'full-e4b'){
+    if(variant === 'full'||variant === 'full-e4b'||variant === 'gpu-e4b'){
       // Exercise the same full checkpoint and engine settings that previously
       // worked through PodQast, but now via Lil Local's own public UI.
       const png = await page.evaluate(()=>{

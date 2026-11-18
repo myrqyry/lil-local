@@ -11,6 +11,7 @@ export {
   gemma4E2bWebManifest,
   gemma4E4bWebManifest,
   gemma4E4bManifest,
+  gemma4E4bGpuManifest,
   selectTextGenerationManifest,
 } from './manifest'
 export { LiteRtLmWorkerClient } from './worker/client'

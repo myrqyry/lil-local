@@ -7,6 +7,7 @@ describe('Gemma 4 browser experience', () => {
     const html = renderToStaticMarkup(<Gemma4Panel />)
     expect(html).toContain('value="full"')
     expect(html).toContain('value="full-e4b"')
+    expect(html).toContain('value="gpu-e4b"')
     expect(html).toContain('Experimental (load blocked)')
     expect(html).toContain('value="e2b"')
     expect(html).toContain('value="e4b"')
@@ -23,4 +24,14 @@ describe('Gemma 4 browser experience', () => {
     expect(html).toContain('Gemma WAV audio input')
     expect(html).not.toContain('Gemma input mode')
   })
+})
+
+it('shows image and audio inputs for the qualified E4B GPU artifact', () => {
+  const html = renderToStaticMarkup(<Gemma4Panel initialPreset="gpu-e4b" />)
+  expect(html).toContain('3.31 GB')
+  expect(html).toContain('verified on NVIDIA Turing WebGPU')
+  expect(html).toContain('Gemma image input')
+  expect(html).toContain('Gemma WAV audio input')
+  expect(html).toContain('gemma-4-E4B-it-gpu.litertlm')
+  expect(html).not.toContain('Gemma model"')
 })

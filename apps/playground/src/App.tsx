@@ -7,7 +7,7 @@ import { D1_MODEL_ID, D1_MODEL_REVISION } from '@lil-local/decision-onnx'
 import { MODEL_ROOT as NEMOTRON_ROOT } from '@lil-local/nemotron-asr'
 import { YAMNET_MODEL, PARAKEET_MODEL_URL } from '@lil-local/audio-mediapipe'
 import { EMBEDDING_GEMMA2_TEXT_270M } from '@lil-local/retrieval-mediapipe'
-import { gemma4E2bManifest,gemma4E4bManifest,gemma4E2bWebManifest,gemma4E4bWebManifest } from '@lil-local/text-gen/litertlm'
+import { gemma4E2bManifest,gemma4E4bManifest,gemma4E4bGpuManifest,gemma4E2bWebManifest,gemma4E4bWebManifest } from '@lil-local/text-gen/litertlm'
 import { lfm2_5InstructManifest,lfm2_5ThinkingManifest } from '@lil-local/text-gen'
 import { encoder230mManifest,encoderSpellcheckerManifest,encoderPolicyLinterManifest } from '@lil-local/encoder'
 import { colbertManifest } from '@lil-local/retrieval'
@@ -227,6 +227,7 @@ const visionVariants=variants(mediaPipeVisionEntry,[
 const gemmaVariants=variants(gemmaEntry,[
  {preset:'full',name:'Gemma 4 E2B · Full',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E2bManifest)},
  {preset:'full-e4b',name:'Gemma 4 E4B · Full (experimental)',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E4bManifest)},
+ {preset:'gpu-e4b',name:'Gemma 4 E4B · GPU',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E4bGpuManifest)},
  {preset:'e2b',name:'Gemma 4 E2B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E2bWebManifest)},
  {preset:'e4b',name:'Gemma 4 E4B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E4bWebManifest)},
 ])

@@ -72,6 +72,14 @@ const GEMMA4_E4B_WEB: PinnedLiteRtLmArtifact = {
   sha256: '3904d826d5dddd25ea173e85204caec09e68ba038116e9b992b69cbdc94f57a0',
 };
 
+const GEMMA4_E4B_GPU: PinnedLiteRtLmArtifact = {
+  repository: 'litert-community/gemma-4-E4B-it-litert-lm',
+  revision: 'f254b5ba6e36f7d89cc7892e268e9877bc20f0a0',
+  file: 'gemma-4-E4B-it-gpu.litertlm',
+  bytes: 3_310_938_740,
+  sha256: 'ea168f5a601b543e02712f9381f26b06ddc7d4cbe2406410387c82d69b995a60',
+};
+
 const GEMMA4_E4B: PinnedLiteRtLmArtifact = {
   repository: 'litert-community/gemma-4-E4B-it-litert-lm',
   revision: '2eee7ac325f20eb8c9ac1d0e972f7c84663062da',
@@ -154,7 +162,7 @@ export const lfm2_5ThinkingInt8Manifest = manifest(
 // Official complete 2.59 GB E2B artifact: real browser text + image + WAV
 // all passed through the shared worker on Chromium / LiteRT-LM 0.19.0.
 // This qualification is limited to one desktop runtime and canonical WAV.
-// The smaller -web and -gpu exports do not contain the required encoders.
+// The legacy -web exports are text-only. Do not generalize to -gpu files.
 export const gemma4E2bManifest: ModelManifest = {
   ...manifest(
     'gemma-4-e2b-it', 'Gemma 4 E2B Instruct (Full Multimodal)', '4.0.0',
@@ -177,6 +185,30 @@ export const gemma4E2bManifest: ModelManifest = {
 export const gemma4E4bManifest = manifest(
   'gemma-4-e4b-it', 'Gemma 4 E4B Instruct (LiteRT-LM)', '4.0.0', ['text-generation'], GEMMA4_E4B,
 );
+
+/** Publisher-recommended GPU Artisan artifact; real browser text, native chat,
+ * PNG and canonical WAV passed on Linux NVIDIA Turing / LiteRT-LM 0.19.0.
+ * Narrow qualification; independent of the legacy text-only web artifact.
+ */
+export const gemma4E4bGpuManifest: ModelManifest = {
+  ...manifest('gemma-4-e4b-it-gpu', 'Gemma 4 E4B Instruct (GPU multimodal)',
+    '4.0.0', ['text-generation', 'image-text-to-text', 'speech-to-text'], GEMMA4_E4B_GPU),
+  backends: { webgpu: true },
+  verification: {
+    assets: 'pass', compile: 'pass', inference: 'pass', output: 'pass',
+    qualification: 'limited', upstreamRevision: GEMMA4_E4B_GPU.revision,
+    environment: 'Linux Chrome Beta X11, NVIDIA Turing WebGPU, LiteRT-LM 0.19.0, GPU vision / CPU audio, one image slot',
+    environments: [{ browser: 'Chrome Beta Linux headed', backend: 'webgpu',
+      runtime: '@litert-lm/core@0.19.0 (GPU Artisan text, GPU vision, CPU audio)' }],
+    expectedOutput: { behavior: [
+      'Native text generation returned Paris',
+      'Native second-turn conversation recalled turquoise railway mushroom',
+      'Actual PNG recognized as Yellow',
+      'Canonical 16 kHz mono WAV transcribed The secret word is banana.',
+      'Native new chat and unload completed',
+    ] },
+  },
+};
 
 /** Actual 2026-11-08 Linux Chromium run: local SHA-verified 2-3 GB web file,
  * LiteRT-LM 0.19.0 classic worker, browser WebGPU model load, streaming
