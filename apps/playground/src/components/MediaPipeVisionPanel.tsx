@@ -22,7 +22,7 @@ const POSE_EDGES: [number, number][] = [
 ]
 
 /** This is a consumer of the reusable package, not a second MediaPipe runtime. */
-export function MediaPipeVisionPanel() {
+export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = {}) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const maskCanvasRef = useRef<HTMLCanvasElement>(null)
   const conditioningCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -33,7 +33,7 @@ export function MediaPipeVisionPanel() {
   const serialRef = useRef(0)
   const experimentIdRef = useRef(0)
   const mountedRef = useRef(true)
-  const [kind, setKind] = useState<VisionKind|'depthV2'>('face')
+  const [kind, setKind] = useState<VisionKind|'depthV2'>(()=>{const allowed=['face','gesture','pose','object','classifier','holistic','semantic','person','depthV2','blazeFace'];return initialPreset&&allowed.includes(initialPreset)?initialPreset as VisionKind|'depthV2':'face'})
   const [depthBackend,setDepthBackend] = useState<'wasm'|'webgpu'>('wasm')
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)

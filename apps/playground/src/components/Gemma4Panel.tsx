@@ -27,8 +27,8 @@ type ChatStats = {tokenCount: number; prefillTokensPerSecond: number; decodeToke
  * with GPU vision + CPU audio (proven in PodQast's Chromium browser run);
  * optimized web exports remain text-only.
  */
-export function Gemma4Panel() {
-  const [modelId, setModelId] = useState<'full'|'e2b'|'e4b'>('full')
+export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
+  const [modelId, setModelId] = useState<'full'|'e2b'|'e4b'>(()=>initialPreset==='e2b'||initialPreset==='e4b'?initialPreset:'full')
   const [modelFile, setModelFile] = useState<File | null>(null)
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [audioFile, setAudioFile] = useState<File | null>(null)
@@ -215,11 +215,14 @@ export function Gemma4Panel() {
   }
 
   return <section className="space-y-4" aria-label="Gemma 4 browser inference">
-    <p className="text-sm text-on-surface-variant">
-      On-device Gemma 4 through the LiteRT-LM 0.19.0 browser worker.
-      Full E2B accepts text, images and canonical WAV audio; optimized E2B/E4B
-      variants are text-only. Nothing loads until you choose Load, and Chat stays in memory on this device.
-    </p>
+    <div className="next-step" aria-label="Next step">
+      <span className="next-step__label">Next step</span>
+      <p>{stage==='ready' ? 'Enter a prompt'+(model.multimodal?' or attach an image or WAV file':'')+', then generate locally.'
+        :stage==='generating'?'Generating your response. Cancel if needed.'
+        :stage==='loading'?'Loading model weights. Wait for the ready status.'
+        :'Choose a model variant and select Download & load locally, or supply your own model file.'}</p>
+    </div>
+    <p className="text-xs text-on-surface-variant">Full E2B supports text, image and WAV audio. Smaller E2B/E4B variants are text-only. Chat stays in memory on this device.</p>
     <label className="block text-xs text-on-surface-variant">
       Model
       <select aria-label="Gemma model" value={modelId}
@@ -271,13 +274,22 @@ export function Gemma4Panel() {
         className="rounded-full border border-outline px-4 py-2 text-xs text-on-surface disabled:opacity-50">
         New chat
       </button>
-      <label className="flex items-center gap-2 text-xs text-on-surface-variant">
+      <details className="text-xs text-on-surface-variant">
+        <summary className="cursor-pointer">Generation settings</summary>
+      <label className="mt-2 flex items-center gap-2 text-xs text-on-surface-variant">
         <input type="checkbox" aria-label="Enable thinking" checked={thinking}
           disabled={stage === 'loading' || stage === 'generating'}
           onChange={event => {newChat(); setThinking(event.target.checked)}}
         />
         Enable thinking (starts a new chat)
       </label>
+        <label className="mt-2 flex items-center gap-2">Max output tokens
+          <input aria-label="Gemma max output tokens" type="number" min={1} max={512} value={maxTokens}
+            disabled={stage === 'generating' || turns.length > 0}
+            onChange={event => setMaxTokens(Math.max(1, Math.min(512, Number(event.target.value)||1)))}
+            className="w-20 rounded-lg border border-outline bg-surface-container px-2 py-1 text-on-surface"/>
+        </label>
+      </details>
     </div>
     <div aria-label="Gemma chat history" className="space-y-2">
       {(activeQuestion ? turns : turns.slice(0, -1)).map((turn, index) => (
@@ -313,13 +325,6 @@ export function Gemma4Panel() {
         className="mt-1 w-full rounded-xl border border-outline bg-surface-container p-3 text-sm text-on-surface"/>
     </label>
     <div className="flex flex-wrap items-center gap-3">
-      <label className="flex items-center gap-2 text-xs text-on-surface-variant">
-        Max output tokens
-        <input aria-label="Gemma max output tokens" type="number" min={1} max={512} value={maxTokens}
-          disabled={stage === 'generating' || turns.length > 0}
-          onChange={event => setMaxTokens(Math.max(1, Math.min(512, Number(event.target.value)||1)))}
-          className="w-20 rounded-lg border border-outline bg-surface-container px-2 py-1 text-on-surface"/>
-      </label>
       <button type="button" aria-label="Generate with Gemma locally"
         disabled={stage !== 'ready'} onClick={() => void generate()}
         className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-on-primary disabled:opacity-50">
@@ -331,23 +336,23 @@ export function Gemma4Panel() {
         Cancel generation
       </button>}
     </div>
-    <div className="rounded-xl border border-outline-variant bg-surface-container p-3">
+    {(stage==='generating' || output || reasoning) && <div className="rounded-xl border border-outline-variant bg-surface-container p-3">
       <p className="mb-2 text-xs font-semibold text-on-surface-variant">Model output</p>
       <pre aria-label="Gemma model output" className="min-h-24 whitespace-pre-wrap break-words text-sm text-on-surface">{output}</pre>
       {reasoning && <details className="mt-3 text-xs text-on-surface-variant">
         <summary>Reasoning channel</summary>
         <pre className="mt-2 whitespace-pre-wrap break-words">{reasoning}</pre>
       </details>}
-    </div>
+    </div>}
     {stats && <p aria-label="Gemma inference stats" className="text-xs text-on-surface-variant">
       Native session: {stats.tokenCount.toLocaleString()} tokens · prefill {stats.prefillTokensPerSecond > 0 ? stats.prefillTokensPerSecond.toFixed(1) + ' tok/s' : 'unavailable'} · decode {stats.decodeTokensPerSecond > 0 ? stats.decodeTokensPerSecond.toFixed(1) + ' tok/s' : 'unavailable'}
     </p>}
-    <p className="text-xs text-on-surface-variant">
+    <details className="text-xs text-on-surface-variant"><summary className="cursor-pointer">Runtime evidence & file requirements</summary><p className="mt-2">
       Full E2B has a verified browser vision path (GPU) and native WAV path
       (CPU audio encoder). Smaller optimized web exports lack those encoders
       and remain text-only. Audio must be a decoded canonical 16 kHz mono PCM
       WAV; this screen does not yet convert MP3 or WebM. Unload releases the
       worker. Model weights are not bundled into the application.
-    </p>
+    </p></details>
   </section>
 }

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import ModelRunner from './components/ModelRunner'
 import LabHeader from './components/LabHeader'
+import { pipelinePreset,type ModelTask } from './catalogNavigation'
 import { Qwen3TtsPanel } from './components/Qwen3TtsPanel'
 import { LfmPipelinePanel } from './components/LfmPipelinePanel'
 import { Gemma4Panel } from './components/Gemma4Panel'
@@ -175,35 +176,38 @@ const bonsaiCandidate: ModelAdapter = {
 }
 
 const pipelineWorkspaces = {
-  'mediapipe-language-detector': {title:'Local language detection', Panel:MediaPipeLanguagePanel},
-  'universal-embedding-retrieval-mediapipe': {title:'Universal embedder & semantic retrieval', Panel:MediaPipeRetrievalPanel},
-  'magic-touch-v2-mediapipe': {title:'MagicTouch V2 · Interactive segmentation', Panel:MediaPipeInteractivePanel},
-  'mediapipe-vision-local': {title:'Live vision', Panel:MediaPipeVisionPanel},
-  'yamnet-mediapipe': {title:'YAMNet · Audio classification', Panel:MediaPipeAudioClassifierPanel},
-  'parakeet-tdt-0.6b-mediapipe': {title:'Parakeet TDT · Speech recognition', Panel:ParakeetAsrPanel},
-  'nemotron-3.5-asr-onnx-int4': {title:'Nemotron 3.5 · Speech recognition', Panel:NemotronAsrPanel},
-  'qwen3-tts': {title:'Qwen3-TTS', Panel:Qwen3TtsPanel},
-  'd1-omni-600m-onnx-webgpu': {title:'D1 Omni · Decisions', Panel:D1DecisionPanel},
-  'pix2pix-edges2shoes-webgpu': {title:'Pix2Pix · Image translation', Panel:Pix2PixPanel},
-  'gemma-4-webgpu': {title:'Gemma 4 · Local inference', Panel:Gemma4Panel},
-  'lfm2.5-pipelines': {title:'LFM2.5 pipelines', Panel:LfmPipelinePanel},
+  'mediapipe-language-detector': {title:'Local language detection', Panel:MediaPipeLanguagePanel, guide:'Load the detector, choose an example or enter text, then select Detect language.'},
+  'universal-embedding-retrieval-mediapipe': {title:'Universal embedder & semantic retrieval', Panel:MediaPipeRetrievalPanel, guide:'Choose a supported model, load it, add content to the index, then enter a search query.'},
+  'magic-touch-v2-mediapipe': {title:'MagicTouch V2 · Interactive segmentation', Panel:MediaPipeInteractivePanel, guide:'Pick an image, load the model, then paint include or exclude strokes to refine its mask.'},
+  'mediapipe-vision-local': {title:'Live vision', Panel:MediaPipeVisionPanel, guide:'Choose a specific task. Analyze a still image or explicitly start the camera.'},
+  'yamnet-mediapipe': {title:'YAMNet · Audio classification', Panel:MediaPipeAudioClassifierPanel, guide:'Load the classifier, choose an audio file, then classify its sound.'},
+  'parakeet-tdt-0.6b-mediapipe': {title:'Parakeet TDT · Speech recognition', Panel:ParakeetAsrPanel, guide:'Load the model, then choose an audio file or record from your microphone.'},
+  'nemotron-3.5-asr-onnx-int4': {title:'Nemotron 3.5 · Speech recognition', Panel:NemotronAsrPanel, guide:'Choose a backend, load the model, then transcribe a file or record your voice.'},
+  'qwen3-tts': {title:'Qwen3-TTS', Panel:Qwen3TtsPanel, guide:'Choose a graph set and language, prepare the pipeline, then enter text and generate speech.'},
+  'd1-omni-600m-onnx-webgpu': {title:'D1 Omni · Decisions', Panel:D1DecisionPanel, guide:'Load the model, describe the observed state, choose a question type and run inference.'},
+  'pix2pix-edges2shoes-webgpu': {title:'Pix2Pix · Image translation', Panel:Pix2PixPanel, guide:'Import the folded weights if needed, load the installed model, choose an input and run Pix2Pix.'},
+  'gemma-4-webgpu': {title:'Gemma 4 · Local inference', Panel:Gemma4Panel, guide:null},
+  'lfm2.5-pipelines': {title:'LFM2.5 pipelines', Panel:LfmPipelinePanel, guide:'Choose a model for the task, load it, enter text and select Run.'},
 } as const
 const adapters = [...registeredAdapters, ttsEntry, gemmaEntry, lfmEntry, d1Entry, pix2pixEntry, nemotronAsrEntry, parakeetAsrEntry, yamNetEntry, universalRetrieverEntry, mediaPipeVisionEntry, magicTouchEntry, languageDetectionEntry, bonsaiCandidate]
 
 export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedTask,setSelectedTask]=useState<ModelTask|undefined>()
+  const selectWorkspace=(id:string|null,task?:ModelTask)=>{setSelectedId(id);setSelectedTask(task)}
   useLayoutEffect(()=>{ window.scrollTo({top:0,behavior:'instant'}) },[selectedId])
   const workspace = selectedId && pipelineWorkspaces[selectedId as keyof typeof pipelineWorkspaces]
   if (workspace) {
-    const {Panel,title} = workspace
+    const {Panel,title,guide} = workspace
     return <div className="app-shell min-h-screen">
       <LabHeader view="workbench" pipeline onNavigate={()=>setSelectedId(null)}/>
       <main className="pipeline-workspace">
         <button className="lab-back" onClick={()=>setSelectedId(null)}>← Back to model list</button>
-        <div className="page-heading"><div><p className="page-kicker">Workbench</p><h1>{title}</h1></div></div>
-        <div className="pipeline-panel"><Panel/></div>
+        <div className="page-heading"><h1>{title}</h1></div>
+        {guide && <div className="next-step"><span className="next-step__label">How to use</span><p>{guide}</p></div>}
+        <div className="pipeline-panel"><Panel initialPreset={pipelinePreset(selectedId!,selectedTask)}/></div>
       </main>
     </div>
   }
-  return <ModelRunner adapters={adapters} selectedId={selectedId} onSelect={setSelectedId}/>
+  return <ModelRunner adapters={adapters} selectedId={selectedId} onSelect={selectWorkspace}/>
 }

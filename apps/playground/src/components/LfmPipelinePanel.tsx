@@ -53,8 +53,8 @@ const MODEL_BASE = 'https://huggingface.co/'
 
 type AnyPipeline = LiteRtLmTextPipeline | ColBertPipeline | EncoderPipeline
 
-export function LfmPipelinePanel() {
-  const [modelId, setModelId] = useState(MODELS[0].id)
+export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) {
+  const [modelId, setModelId] = useState(()=>MODELS.find(model=>model.id===initialPreset)?.id??MODELS[0].id)
   const [text, setText] = useState('Return the captured pawn to its original square.')
   const [maxTokens, setMaxTokens] = useState(128)
   const [running, setRunning] = useState(false)
@@ -299,7 +299,7 @@ export function LfmPipelinePanel() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 rounded-xl bg-surface-container-low p-3 text-xs">
-        <div>
+        {entry.kind==='text' && <div>
           <label className="mb-1 block text-on-surface-variant">Max tokens ({maxTokens})</label>
           <input
             type="range" min="16" max="2048" step="16"
@@ -307,7 +307,7 @@ export function LfmPipelinePanel() {
             onChange={e => setMaxTokens(parseInt(e.target.value))}
             className="w-full accent-primary"
           />
-        </div>
+        </div>}
         <div className="text-on-surface-variant">
           {entry.manifest.memory.downloadBytes > 0
             ? `Model: ${(entry.manifest.memory.downloadBytes / 1e6).toFixed(0)} MB download`

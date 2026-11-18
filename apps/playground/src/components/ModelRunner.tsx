@@ -21,7 +21,7 @@ import AudioInput from './AudioInput'
 import OutputViewer from './OutputViewer'
 import TartGuide from './TartGuide'
 import LabHeader, {type LabView} from './LabHeader'
-import { FAVORITES_KEY, readFavorites, toggleFavorite } from '../catalogNavigation'
+import { FAVORITES_KEY, readFavorites, toggleFavorite, nextModelStep, modelTasks, type ModelTask } from '../catalogNavigation'
 
 function isVisionSpec(spec: TensorSpec): boolean {
   const s = spec.shape
@@ -39,7 +39,7 @@ function isAudioSpec(spec: TensorSpec): boolean {
 interface ModelRunnerProps {
   adapters: ModelAdapter[]
   selectedId?: string | null
-  onSelect?: (id: string | null) => void
+  onSelect?: (id: string | null,task?:ModelTask) => void
 }
 
 const ACCEL_OPTIONS: { value: Accelerator; label: string }[] = [
@@ -91,6 +91,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
     setModelBase,
   } = useModelRunner()
   const [selectedAdapter, setSelectedAdapter] = useState<ModelAdapter | null>(null)
+  const [inspectionTask,setInspectionTask] = useState<ModelTask|undefined>()
   const [inputValues, setInputValues] = useState<Record<string, unknown>>({})
   const [search, setSearch] = useState('')
   const [view, setView] = useState<LabView>('library')
@@ -123,7 +124,8 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
     void refreshStoredModels()
   }, [refreshStoredModels])
 
-  const handleSelect = (adapter: ModelAdapter) => {
+  const handleSelect = (adapter: ModelAdapter,task?:ModelTask) => {
+    setInspectionTask(task)
     if (selectedAdapter?.modelId !== adapter.modelId) {
       setSelectedAdapter(adapter)
       setInputValues({})
@@ -200,6 +202,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
     ? adapters.filter(a =>
         a.metadata.name.toLowerCase().includes(search.toLowerCase()) ||
         a.metadata.description.toLowerCase().includes(search.toLowerCase()) ||
+        modelTasks(a).some(task=>task.toLowerCase().includes(search.toLowerCase())) ||
         a.metadata.tags.some(t => t.toLowerCase().includes(search.toLowerCase())) ||
         a.modelId.toLowerCase().includes(search.toLowerCase())
       )
@@ -251,6 +254,15 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
   })
 
 
+  const nextStep = nextModelStep({
+    selected:!!selectedAdapter, loaded:selectedLoaded, pipeline:!!selectedAdapter?.isPipeline,
+    unavailable:!!selectedAdapter?.disabled, busy:loading, stored:!!selectedAdapter && storedModelMap.has(selectedAdapter.modelId),
+    inputKinds: selectedAdapter ? [
+      ...(selectedAdapter.inputSpecs.some(isVisionSpec)?['image']:[]),
+      ...(selectedAdapter.inputSpecs.some(isAudioSpec)?['audio']:[]),
+      ...(selectedAdapter.inputSpecs.some(spec=>!isVisionSpec(spec)&&!isAudioSpec(spec))?['fields']:[]),
+    ] : [],
+  })
   const activeName = loaded && loadedModelId ? adapters.find(a=>a.modelId===loadedModelId)?.metadata.name : undefined
   const sessionLabel = loading ? (operation==='model-load'?'Loading model…':operation==='inference'?'Running inference…':'Checking runtime…') : activeName
   return (
@@ -259,94 +271,24 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
       <div className="lab-content">
         <main hidden={view!=='workbench'} className="workbench-page">
           <div className="page-heading">
-            <div><p className="page-kicker">Workbench</p><h1>{selectedAdapter?.metadata.name ?? 'Choose a model'}</h1>
-            <p>Inspect, run and verify the actual execution path.</p></div>
+            <div><h1>{selectedAdapter?.metadata.name ?? 'Choose a model'}</h1></div>
             <button className="neo-button px-4 py-2" onClick={()=>navigate('library')}>← Model library</button>
           </div>
-          <TartGuide
-            guide={tartGuide}
-            onRunPreflight={selectedLoaded && !loading ? () => void preflightModel() : undefined}
-          />
-
-          <section className="neo-pod inference-pod mt-3">
-            <div className="pod-header px-4 py-3">
-              <p className="text-xs font-medium text-on-surface-muted">Model session</p>
-              <div className="mt-0.5 flex items-center justify-between gap-2">
-                <h2 className="text-[15px] font-semibold text-on-surface">
-                  {selectedAdapter ? selectedAdapter.metadata.name : 'No model selected'}
-                </h2>
-                {selectedLoaded && (
-                  <span className="rounded-full bg-tertiary-container px-2 py-0.5 text-[11px] font-semibold text-on-tertiary-container">
-                    loaded
-                  </span>
-                )}
-                {selectedLoaded && <button className="neo-button px-3 py-2 text-xs" disabled={loading || storageBusy} onClick={()=>void handleUnload()}>Unload model</button>}
-              </div>
-            </div>
-
+          <div className="next-step" aria-label="Next step">
+            <span className="next-step__label">Next step</span><p>{nextStep}</p>
+            {!selectedAdapter && <button className="neo-button px-3 py-2" onClick={()=>navigate('library')}>Choose a task</button>}
+            {selectedLoaded && <button className="neo-button px-3 py-2 text-xs" disabled={loading || storageBusy} onClick={()=>void handleUnload()}>Unload model</button>}
+          </div>
+          {(loading || error || selectedLoaded && (runtimeFallbackCount>0 || activeBackendOverrides.length>0 || runtimePathProof || preflight)) && <TartGuide guide={tartGuide}/>}
+          {selectedAdapter && <section className="neo-pod inference-pod mt-3">
             <div className="workbench-sections space-y-4 p-4 sm:p-5">
               {selectedAdapter ? (
                 <>
-                  <section>
-                    <p className="text-[13px] leading-relaxed text-on-surface-variant">
-                      {selectedAdapter.metadata.description}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1">
-                      {selectedAdapter.metadata.tags.map((tag) => (
-                        <span key={tag} className="tag-chip px-2 py-1 text-[11px] text-on-surface-variant">
-                          {tag}
-                        </span>
-                      ))}
-                      {selectedAdapter.verification?.status && (
-                        <span className="tag-chip tag-chip--verified px-2 py-1 text-[11px] text-on-tertiary-container">
-                          {selectedAdapter.verification.status.replace(/-/g, ' ')}
-                        </span>
-                      )}
-                    </div>
-
-                    {selectedAdapter.verification && (
-                      <details className="neo-well mt-2 px-3 py-2.5 text-xs text-on-surface-variant">
-                        <summary className="cursor-pointer select-none font-medium text-on-surface">Recorded model evidence</summary>
-                        <div className="mt-2 space-y-2">
-                          <p>Status: {selectedAdapter.verification.status.replace(/-/g, ' ')}</p>
-                          {selectedAdapter.verification.backends && selectedAdapter.verification.backends.length > 0 && (
-                            <p>Recorded backends: {selectedAdapter.verification.backends.map((backend) => backend.toUpperCase()).join(', ')}</p>
-                          )}
-                          {selectedAdapter.verification.verifiedAt && <p>Verified: {selectedAdapter.verification.verifiedAt}</p>}
-                          {selectedAdapter.verification.note && <p>{selectedAdapter.verification.note}</p>}
-                          {selectedAdapter.verification.evidence && (
-                            <p className="break-all">
-                              Evidence: {/^https?:\/\//i.test(selectedAdapter.verification.evidence) ? (
-                                <a className="text-primary underline" href={selectedAdapter.verification.evidence} target="_blank" rel="noreferrer">
-                                  {selectedAdapter.verification.evidence}
-                                </a>
-                              ) : selectedAdapter.verification.evidence}
-                            </p>
-                          )}
-                        </div>
-                      </details>
-                    )}
-
-                    <details className="neo-well mt-2 px-3 py-2.5 text-xs text-on-surface-variant">
-                      <summary className="cursor-pointer select-none font-medium text-on-surface">Model details</summary>
-                      <div className="mt-2 space-y-2">
-                        <div>
-                          <p className="uppercase tracking-wide text-on-surface-muted">Model id</p>
-                          <p className="mt-0.5 break-all font-mono">{selectedAdapter.modelId}</p>
-                        </div>
-                        <div>
-                          <p className="uppercase tracking-wide text-on-surface-muted">Asset</p>
-                          <p className="mt-0.5 break-all font-mono">{selectedAdapter.metadata.modelPath}</p>
-                        </div>
-                      </div>
-                    </details>
-                  </section>
-
                   {!selectedAdapter.isPipeline && !selectedAdapter.disabled && <section className="border-t border-outline-variant/60 pt-3">
                     <div className="flex items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-semibold text-on-surface-muted">Test backend</p>
-                        <p className="mt-0.5 text-[11px] text-on-surface-variant">Selection stays yours; verified graph pins stay visible.</p>
+                        <p className="mt-0.5 text-[11px] text-on-surface-variant">Auto chooses an available backend. Choose a specific one to test it.</p>
                       </div>
                     </div>
                     <select
@@ -376,11 +318,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                     <span>{activeName} is still loaded.</span>
                     <button className="neo-button px-3 py-2" onClick={()=>{const active=adapters.find(a=>a.modelId===loadedModelId);if(active)handleSelect(active)}}>Open loaded model</button>
                   </div>}
-                  {error && (
-                    <div className="rounded-lg bg-error-container p-2.5 text-xs leading-relaxed text-on-error-container">
-                      {error}
-                    </div>
-                  )}
+
 
                   {selectedLoaded ? (
                     <>
@@ -389,7 +327,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                           <div>
                             <p className="text-xs font-semibold text-on-surface-muted">Inference workspace</p>
                             <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                              Real inputs and outputs live here in the inference panel.
+
                             </p>
                           </div>
                           <span className="rounded-full bg-surface-container-high px-2 py-0.5 text-[10px] font-medium text-on-surface-variant">
@@ -437,7 +375,7 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                         <div>
                           <p className="text-xs font-semibold text-on-surface-muted">Runtime test</p>
                           <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                            Main graph first; complete graph paths appear after real inference.
+                            Quick synthetic test of the main graph, not a full input test.
                           </p>
                         </div>
                         <button
@@ -530,22 +468,18 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                       )}
                     </section>
                     </>
-                  ) : selectedAdapter.disabled ? (
-                    <div className="rounded-lg border border-dashed border-outline-variant p-3 text-xs leading-relaxed text-on-surface-variant">
-                      Unavailable for execution. This model has not met the required runtime qualification.
-                    </div>
-                  ) : selectedAdapter.isPipeline ? (
+                  ) : selectedAdapter.disabled ? null : selectedAdapter.isPipeline ? (
                     <div className="space-y-2 rounded-lg border border-dashed border-outline-variant p-3 text-xs leading-relaxed text-on-surface-variant">
-                      <p>This entry opens its own workspace. Select Open to inspect its actual capability and verification status.</p>
+
                       <button type="button"
                         disabled={loading || storageBusy}
-                        onClick={() => onSelect?.(selectedAdapter.modelId)}
+                        onClick={() => onSelect?.(selectedAdapter.modelId,inspectionTask)}
                         className="expressive-secondary-button px-3 py-2 font-semibold text-on-surface"
                       >Open {selectedAdapter.metadata.name}</button>
                     </div>
                   ) : (
                     <div className="neo-well p-4 text-sm text-on-surface-variant">
-                      <p>{loading && downloadingId===selectedAdapter.modelId?'Preparing your model…':'Load this model to unlock inference and runtime evidence.'}</p>
+
                       <button type="button" disabled={loading || storageBusy} onClick={()=>void handleLoad(selectedAdapter)}
                         className="expressive-primary-button mt-3 px-4 py-2.5 text-on-primary">
                         {storedModelMap.has(selectedAdapter.modelId)?'Load model':'Download & load'}
@@ -556,32 +490,78 @@ export default function ModelRunner({ adapters, onSelect }: ModelRunnerProps) {
                     </div>
                   )}
 
+                  <details className="neo-well p-3 text-sm"><summary className="cursor-pointer font-medium">About this model</summary>
+                    <p className="text-[13px] leading-relaxed text-on-surface-variant">
+                      {selectedAdapter.metadata.description}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {modelTasks(selectedAdapter).map((tag) => (
+                        <span key={tag} className="tag-chip px-2 py-1 text-[11px] text-on-surface-variant">
+                          {tag}
+                        </span>
+                      ))}
+                      {selectedAdapter.verification?.status && (
+                        <span className="tag-chip tag-chip--verified px-2 py-1 text-[11px] text-on-tertiary-container">
+                          {selectedAdapter.verification.status.replace(/-/g, ' ')}
+                        </span>
+                      )}
+                    </div>
+
+                    {selectedAdapter.verification && (
+                      <details className="neo-well mt-2 px-3 py-2.5 text-xs text-on-surface-variant">
+                        <summary className="cursor-pointer select-none font-medium text-on-surface">Recorded model evidence</summary>
+                        <div className="mt-2 space-y-2">
+                          <p>Status: {selectedAdapter.verification.status.replace(/-/g, ' ')}</p>
+                          {selectedAdapter.verification.backends && selectedAdapter.verification.backends.length > 0 && (
+                            <p>Recorded backends: {selectedAdapter.verification.backends.map((backend) => backend.toUpperCase()).join(', ')}</p>
+                          )}
+                          {selectedAdapter.verification.verifiedAt && <p>Verified: {selectedAdapter.verification.verifiedAt}</p>}
+                          {selectedAdapter.verification.note && <p>{selectedAdapter.verification.note}</p>}
+                          {selectedAdapter.verification.evidence && (
+                            <p className="break-all">
+                              Evidence: {/^https?:\/\//i.test(selectedAdapter.verification.evidence) ? (
+                                <a className="text-primary underline" href={selectedAdapter.verification.evidence} target="_blank" rel="noreferrer">
+                                  {selectedAdapter.verification.evidence}
+                                </a>
+                              ) : selectedAdapter.verification.evidence}
+                            </p>
+                          )}
+                        </div>
+                      </details>
+                    )}
+
+                    <details className="neo-well mt-2 px-3 py-2.5 text-xs text-on-surface-variant">
+                      <summary className="cursor-pointer select-none font-medium text-on-surface">Model details</summary>
+                      <div className="mt-2 space-y-2">
+                        <div>
+                          <p className="uppercase tracking-wide text-on-surface-muted">Model id</p>
+                          <p className="mt-0.5 break-all font-mono">{selectedAdapter.modelId}</p>
+                        </div>
+                        <div>
+                          <p className="uppercase tracking-wide text-on-surface-muted">Asset</p>
+                          <p className="mt-0.5 break-all font-mono">{selectedAdapter.metadata.modelPath}</p>
+                        </div>
+                      </div>
+                    </details>
+                  </details>
+
                 </>
-              ) : (
-                <div className="neo-empty-state p-5 text-center">
-                  <p className="text-sm font-semibold text-on-surface">Pick a model from the library.</p>
-                  <p className="mt-1 text-xs leading-relaxed text-on-surface-variant">
-                    Its description, backend constraints, preflight tools, and runtime proof will live here.
-                  </p>
-                </div>
-              )}
+              ) : null}
 
             </div>
-          </section>
+          </section>}
         </main>
 
         <main hidden={view!=='library'} className="library-page">
           <div className="page-heading library-heading">
-            <div><p className="page-kicker">Model library</p><h1>What will you run today?</h1>
-              <p>Discover a model, open its workspace, and see what works on your device.</p></div>
-            <div className="library-stats"><span><strong>{adapters.length}</strong> catalog models</span><span><strong>{favorites.size}</strong> favorites</span></div>
+            <div><h1>Find a model</h1><p>Choose a task below, or search by name. Nothing downloads until you ask.</p></div>
           </div>
           <div className="library-search"><input type="search" aria-label="Search models" placeholder="Search name, task, or model id…" value={search}
             onChange={e=>setSearch(e.target.value)} className="neo-search w-full px-4 py-3"/>
             {search && <button className="neo-button px-3 py-2" onClick={()=>setSearch('')}>Clear</button>}
           </div>
           <ModelList adapters={filtered} onSelect={handleSelect} onLoad={adapter=>void handleLoad(adapter)}
-            onUnload={adapter=>void handleUnload(adapter)} onOpenPipeline={modelId=>onSelect?.(modelId)}
+            onUnload={adapter=>void handleUnload(adapter)} onOpenPipeline={(modelId,task)=>onSelect?.(modelId,task)}
             onRemoveStored={id=>{navigate('storage');setPendingRemoval({kind:'stored',id})}}
             disabled={loading || storageBusy} storageBusy={storageBusy} loadingModelId={downloadingId}
             downloadProgress={downloadingId?downloadProgress:null} selectedModelId={selectedAdapter?.modelId??null}

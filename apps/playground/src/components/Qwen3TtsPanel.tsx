@@ -203,6 +203,7 @@ export function Qwen3TtsPanel() {
         </p>
       </div>
 
+      <details className="text-sm"><summary className="cursor-pointer">Advanced speech settings</summary>
       <div className="grid grid-cols-2 gap-3 rounded-xl bg-surface-container-low p-3 text-xs">
         <div>
           <label className="mb-1 block text-on-surface-variant">Temperature ({cfg.temperature})</label>
@@ -242,6 +243,7 @@ export function Qwen3TtsPanel() {
         </div>
       </div>
 
+      </details>
       {error && (
         <div className="rounded-lg bg-error-container p-3 text-sm text-on-error-container">
           {error}
