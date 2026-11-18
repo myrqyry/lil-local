@@ -462,8 +462,8 @@ importers:
   packages/decision-onnx:
     dependencies:
       '@huggingface/transformers':
-        specifier: 3.8.1
-        version: 3.8.1
+        specifier: 4.3.2
+        version: 4.3.2(@types/node@26.6.6)
       onnxruntime-web:
         specifier: 1.31.1
         version: 1.31.1

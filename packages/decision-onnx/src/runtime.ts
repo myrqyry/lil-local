@@ -2,7 +2,6 @@
  * Explicit browser WebGPU D1 Omni text-decision experiment.
  * Separate from Lil Local's LiteRT runtime: different graph format/ABI.
  */
-import type { PreTrainedTokenizer } from '@huggingface/transformers'
 import type * as Ort from 'onnxruntime-web'
 import {
   decodeD1Scores,
@@ -20,6 +19,19 @@ const WEIGHTS = BASE + '/onnx/model_quantized.onnx_data'
 const EXPECTED_INPUTS = [
   'input_ids', 'attention_mask', 'prefix_len', 'marker_pos', 'marker_mask', 'qtype',
 ]
+
+/** Bridge the public Transformers.js 4.x tokenizer to the existing D1 framing contract. */
+export function adaptD1Tokenizer(tokenizer: {
+  bos_token_id: number
+  encode(text: string, options: { add_special_tokens: false }): number[]
+  convert_tokens_to_ids(tokens: string[]): number[]
+}): D1Tokenizer {
+  return {
+    bos_token_id: tokenizer.bos_token_id,
+    encode: (text, options) => tokenizer.encode(text, options),
+    model: { convert_tokens_to_ids: tokens => tokenizer.convert_tokens_to_ids(tokens) },
+  }
+}
 
 export type D1LoadPhase = 'tokenizer' | 'graph' | 'ready'
 
@@ -71,7 +83,7 @@ export class D1OnnxWebGpu {
         revision: D1_MODEL_REVISION,
       })
       checkLoadSignal(signal)
-      instance.tokenizer = tokenizer as unknown as D1Tokenizer
+      instance.tokenizer = adaptD1Tokenizer(tokenizer)
       instance.ort = ort
       onPhase?.('graph')
       checkLoadSignal(signal)

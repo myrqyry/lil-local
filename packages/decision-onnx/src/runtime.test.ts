@@ -135,3 +135,21 @@ describe('D1 ONNX cooperative load cancellation', () => {
     expect(phases).toEqual(['tokenizer', 'graph'])
   })
 })
+
+it('adapts v4 tokenizer public lookup without needing the removed private model property', async () => {
+  const { adaptD1Tokenizer } = await import('./runtime')
+  const { encodeD1Text } = await import('./contract')
+  const special = new Map([
+    ['<|reserved_7|>', 7], ['<|reserved_8|>', 8], ['<|reserved_9|>', 9],
+    ['<|reserved_10|>', 10], ['<|reserved_11|>', 11], ['<|mask|>', 12],
+  ])
+  const tokenizer = {
+    bos_token_id: 1,
+    encode: (text: string) => Array.from(text, char => char.charCodeAt(0) + 100),
+    convert_tokens_to_ids: (tokens: string[]) => tokens.map(token => special.get(token) ?? -1),
+  }
+  const encoded = encodeD1Text(adaptD1Tokenizer(tokenizer), 'A cat', {type:'noul', instructions:'Cat?'})
+  expect(encoded.ids[0]).toBe(1n)
+  expect(encoded.ids[encoded.ids.length - 1]).toBe(11n)
+  expect(encoded.markerPositions.map(index => encoded.ids[Number(index)])).toEqual([12n, 12n])
+})
