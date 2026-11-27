@@ -385,7 +385,11 @@ describe('workspace package boundaries', () => {
       await text('packages/runtime-litert/src/types.ts'),
     ].join('\n')
 
-    expect(browserCacheManifest.dependencies).toBeUndefined()
+    // The verified subpath needs incremental SHA-256, not an inference engine.
+    expect(browserCacheManifest.dependencies).toEqual({'@noble/hashes':'1.8.0'})
+    const verified = await text('packages/browser-cache/src/verified.ts')
+    expect(verified).not.toMatch(/@lil-local\/runtime-|@huggingface\/transformers|@litertjs\/core/)
+    expect(verified).not.toMatch(/octobit|podqast|earthbound/i)
     expect(browserCacheManifest.peerDependencies).toMatchObject({
       '@lil-local/inference-core': '0.1.x',
     })

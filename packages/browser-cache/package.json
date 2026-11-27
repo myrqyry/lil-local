@@ -5,7 +5,8 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./verified": "./src/verified.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -18,5 +19,8 @@
     "@lil-local/inference-core": "workspace:*",
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
+  },
+  "dependencies": {
+    "@noble/hashes": "1.8.0"
   }
 }

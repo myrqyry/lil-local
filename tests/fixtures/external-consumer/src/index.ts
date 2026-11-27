@@ -2,6 +2,12 @@ import { BrowserSubstrateRunner, InferenceError, createHttpAssetResolver, type B
 import { createLiteRtRuntime } from '@lil-local/runtime-litert'
 import { ManagedLiteRtModelController, useManagedLiteRtModel } from '@lil-local/react-litert'
 import { createBrowserCacheAssetResolver } from '@lil-local/browser-cache'
+import {createHuggingFaceCache,createVerifiedPackInstaller} from '@lil-local/browser-cache/verified'
+import {depthAssetCatalog} from '@lil-local/depth-estimation/asset-catalog'
+import {segmentationAssetCatalog} from '@lil-local/image-segmentation/asset-catalog'
+export const packedModelCache = createHuggingFaceCache()
+export const packedVerifiedInstaller = createVerifiedPackInstaller({cacheName:id=>'consumer-'+id,markerPath:id=>'/complete/'+id})
+export const packedVisionAssetCatalog = [...depthAssetCatalog,...segmentationAssetCatalog]
 import {
   AdaptiveSpeculationController,
   BoundedSessionTokenMemory,

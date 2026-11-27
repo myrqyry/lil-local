@@ -310,7 +310,7 @@ in consuming applications rather than in the shared runtime packages.
 | `apps/playground` | `playground` | **Lil Local** — React + Vite + Tailwind model launcher and qualification UI |
 | `packages/inference-core` | `@lil-local/inference-core` | Model manifests, asset resolvers, receipts, capability selection, validation, errors, shared contracts |
 | `packages/runtime-litert` | `@lil-local/runtime-litert` | Managed LiteRT.js runtime, backend selection, compiled-model lifecycle, preflight, coordination, telemetry |
-| `packages/browser-cache` | `@lil-local/browser-cache` | Browser-side model/tensor cache primitives for reusable consumers |
+| `packages/browser-cache` | `@lil-local/browser-cache` | OPFS asset resolvers plus verified URL-keyed Cache Storage downloads (`/verified`) |
 | `packages/kokoro` | `@lil-local/kokoro` | Kokoro TTS through `kokoro-js` using q8/WASM |
 | `packages/qwen3-tts` | `@lil-local/qwen3-tts` | Phased Qwen3-TTS pipeline over talker, MTP, and codec LiteRT graphs |
 | `packages/text-gen` | `@lil-local/text-gen` | `LiteRtLmTextPipeline` over `@litert-lm/core` plus LFM2.5, Gemma 4, and Qwen3 manifests |
@@ -670,3 +670,9 @@ package manifests.
 ## GPU verification
 
 Optional [native Pix2Pix shader verification](tools/vgpu/README.md) checks the nine Rust-selected WGSL entry points, reflection contracts and real Dawn compilation independently of the production workspace. Compiling shaders does not qualify checkpoint inference or performance.
+
+### Shared verified asset acquisition
+
+`@lil-local/browser-cache/verified` is a narrow, runtime-independent entrypoint. `createHuggingFaceCache()` verifies publisher-pinned files incrementally with SHA-256 into the existing `transformers-cache` URL namespace; it supports inspection, cancellation, scoped repository/revision removal and publisher revision lookup. `createVerifiedPackInstaller()` handles complete small runtime packs with caller-owned cache and completion-marker identities. Existing OPFS resolvers and persistent keys remain unchanged.
+
+The model-specific catalog entrypoints `@lil-local/depth-estimation/asset-catalog` and `@lil-local/image-segmentation/asset-catalog` expose pinned repository revisions, file sizes and digests without importing an inference engine. Catalog availability does not certify every model variant on every backend. Octobit is the first downstream consumer of these narrow entrypoints. See `docs/verification/2026-11-26-shared-asset-acquisition.md`.

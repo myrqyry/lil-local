@@ -1,4 +1,10 @@
 <!-- meristem-template:v1 -->
+
+## 2026-11-26 — Shared verified model and runtime acquisition for Octobit
+- Extracted the proven generic Cache Storage download/verification, revision inspection and scoped removal mechanisms into `@lil-local/browser-cache/verified`. Existing OPFS API and keys unchanged. Caller-specific legacy verification headers and pack cache/marker identities are configurable. Model-specific pinned manifests now live in `depth-estimation/asset-catalog` and `image-segmentation/asset-catalog`, without importing Transformers.js.
+- Actual Octobit UI/worker imports consume these exports using local sibling package links; no second copy of its former Hugging Face catalog. Current known-good runtime versions and rendering unchanged. Both downstream Chromium model/runtime acceptance scripts passed; Octobit 539/539 tests, Lil Local full `pnpm verify` exit 0 including packed external consumers.
+- Local dependency links are development-only; a published/immutable package source is still required before a standalone Octobit release. No package publishing, GitHub push, or model weights added. See `docs/verification/2026-11-26-shared-asset-acquisition.md`.
+
 # Active Work
 
 ## 2026-11-11 — Nemotron 3.5 ONNX ASR moves from playground into Lil Local's public package

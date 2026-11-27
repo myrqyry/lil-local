@@ -1,0 +1,282 @@
+[
+  {
+    "repo": "Xenova/depth-anything-small-hf",
+    "name": "Depth Anything Small",
+    "revision": "2e942621ab9f2371c1df9eb223291b5ac31475e6",
+    "variants": [
+      {
+        "id": "q8",
+        "label": "Q8 \u00b7 quantized",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 1020,
+            "sha256": "b5ab35d5107b16a6c1326d232dbb71bbcea6215ae113381f429baae9ab558043"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 437,
+            "sha256": "533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063"
+          },
+          {
+            "name": "onnx/model_quantized.onnx",
+            "bytes": 27524771,
+            "sha256": "e4e2ffe9b0396ebd4a0c09b855762b186aab338e79f76531b09777aafc91db84"
+          }
+        ]
+      },
+      {
+        "id": "fp32",
+        "label": "FP32",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 1020,
+            "sha256": "b5ab35d5107b16a6c1326d232dbb71bbcea6215ae113381f429baae9ab558043"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 437,
+            "sha256": "533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063"
+          },
+          {
+            "name": "onnx/model.onnx",
+            "bytes": 99170955,
+            "sha256": "c222151fa1a941b7a075efdee44a85bb22e1bc07dce3659a03cb3f4eb53dd213"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "repo": "Xenova/depth-anything-base-hf",
+    "name": "Depth Anything Base",
+    "revision": "db88f9d0c82df32c269c63b4e717d990f5244c53",
+    "variants": [
+      {
+        "id": "q8",
+        "label": "Q8 \u00b7 quantized",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 1022,
+            "sha256": "92a3972b16f9a06691a5d334467428fa0990422a1798d7cd42471378e10a0f42"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 437,
+            "sha256": "533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063"
+          },
+          {
+            "name": "onnx/model_quantized.onnx",
+            "bytes": 102658766,
+            "sha256": "8851f8790e9a35c29cb1c08aaef27522b1772dd683d59025255a2b851afe4305"
+          }
+        ]
+      },
+      {
+        "id": "fp32",
+        "label": "FP32",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 1022,
+            "sha256": "92a3972b16f9a06691a5d334467428fa0990422a1798d7cd42471378e10a0f42"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 437,
+            "sha256": "533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063"
+          },
+          {
+            "name": "onnx/model.onnx",
+            "bytes": 389028617,
+            "sha256": "15009a98d33ceb6fa5080a3129108ba8cefb4367bd7aa800ff3dd77092255940"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "repo": "Xenova/depth-anything-large-hf",
+    "name": "Depth Anything Large",
+    "revision": "8a1042ecc3a3ce7614aeb90438ce7f61d1b7f2fd",
+    "variants": [
+      {
+        "id": "fp32",
+        "label": "FP32",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 1499,
+            "sha256": "6789ac3aab925e9c85ce43bf40f5181313a794239af4f871081c4b3e0373a072"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 437,
+            "sha256": "533b16a60445d7cab5086d39b45f92be45624b977972c62d5984d93e98366063"
+          },
+          {
+            "name": "onnx/model.onnx",
+            "bytes": 1337136946,
+            "sha256": "7927fe23eb9cf3f7d1b3e8b2af41ae2942a97bc88d4be1afc2ec4b84a89cca64"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "repo": "onnx-community/depth-anything-v2-small",
+    "name": "Depth Anything V2 Small",
+    "revision": "4472b7362082ad9968fee890ca0f1e5aca36b93d",
+    "variants": [
+      {
+        "id": "q8",
+        "label": "Q8 \u00b7 quantized",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 38,
+            "sha256": "3aee5b9bc4f711ee885c2526d871f0c8c6c8c4b26b8e04253d0167f6a83264f5"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 461,
+            "sha256": "03576db3c13dd0471fdf5f5e1428befcb95de063fe699879150b293dc9e0a2c6"
+          },
+          {
+            "name": "onnx/model_quantized.onnx",
+            "bytes": 27258801,
+            "sha256": "fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d"
+          }
+        ]
+      },
+      {
+        "id": "q4",
+        "label": "Q4 \u00b7 quantized",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 38,
+            "sha256": "3aee5b9bc4f711ee885c2526d871f0c8c6c8c4b26b8e04253d0167f6a83264f5"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 461,
+            "sha256": "03576db3c13dd0471fdf5f5e1428befcb95de063fe699879150b293dc9e0a2c6"
+          },
+          {
+            "name": "onnx/model_q4.onnx",
+            "bytes": 27404416,
+            "sha256": "5d55b02762e1907589158af3e366bd61ddf648155852a07bbf5e3a074639fcf8"
+          }
+        ]
+      },
+      {
+        "id": "fp32",
+        "label": "FP32",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 38,
+            "sha256": "3aee5b9bc4f711ee885c2526d871f0c8c6c8c4b26b8e04253d0167f6a83264f5"
+          },
+          {
+            "name": "preprocessor_config.json",
+            "bytes": 461,
+            "sha256": "03576db3c13dd0471fdf5f5e1428befcb95de063fe699879150b293dc9e0a2c6"
+          },
+          {
+            "name": "onnx/model.onnx",
+            "bytes": 99060839,
+            "sha256": "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "repo": "onnx-community/depth-anything-v3-small",
+    "name": "Depth Anything V3 Small",
+    "revision": "0b6a7f3bf5595f9950b91389e0da3a0de130324c",
+    "variants": [
+      {
+        "id": "fp32",
+        "label": "FP32",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 129,
+            "sha256": "e35a3784fdb4bc900ee1ccea50e3dee8bb6eddc5df5d93f52f9769dc77e1e9b8"
+          },
+          {
+            "name": "onnx/model.onnx",
+            "bytes": 640691,
+            "sha256": "396008798244a074297fd88e450433b1357fc687f534939375c804ded86e7b2a"
+          },
+          {
+            "name": "onnx/model.onnx_data",
+            "bytes": 104702464,
+            "sha256": "802bb24741e67f5bb2b369fc64d40afe11439cc895d676d658d65cfb75c9860f"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "repo": "onnx-community/depth-anything-v3-base",
+    "name": "Depth Anything V3 Base",
+    "revision": "c56b234c94b459a116d5dc782edf4f2db5889276",
+    "variants": [
+      {
+        "id": "fp32",
+        "label": "FP32",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 129,
+            "sha256": "e35a3784fdb4bc900ee1ccea50e3dee8bb6eddc5df5d93f52f9769dc77e1e9b8"
+          },
+          {
+            "name": "onnx/model.onnx",
+            "bytes": 646912,
+            "sha256": "d9e7775d8b0340ce9416cfdb4356651ef72abab75eb1485f0aeefa352d78255c"
+          },
+          {
+            "name": "onnx/model.onnx_data",
+            "bytes": 412068352,
+            "sha256": "09de4dcff3fefe48b04fedbf146151f3339e6115416a72bf9b36dee3aafd03bd"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "repo": "onnx-community/depth-anything-v3-large",
+    "name": "Depth Anything V3 Large",
+    "revision": "d72462fef85c16988145b33cb5f9a3488ce93a58",
+    "variants": [
+      {
+        "id": "fp32",
+        "label": "FP32",
+        "files": [
+          {
+            "name": "config.json",
+            "bytes": 129,
+            "sha256": "e35a3784fdb4bc900ee1ccea50e3dee8bb6eddc5df5d93f52f9769dc77e1e9b8"
+          },
+          {
+            "name": "onnx/model.onnx",
+            "bytes": 1093118,
+            "sha256": "2c02d70b301b4b51c357e7f04c371e27b5d4a5520a0ef11b8c657627e86b4a7e"
+          },
+          {
+            "name": "onnx/model.onnx_data",
+            "bytes": 1381741568,
+            "sha256": "3aee647d45b208cbff14f4a738737a4bd9f9e5fbce2c48e7a6db311ea807060c"
+          }
+        ]
+      }
+    ]
+  }
+]
