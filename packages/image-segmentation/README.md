@@ -14,6 +14,7 @@ crop/paint operations, and any rigging.
   (`Xenova/slimsam-77-uniform`) one-point mask selection with q8 ONNX weights
   (13,785,975 bytes across encoder and mask decoder), fixed revision and
   opt-in CPU/WASM inference; this is SAM v1, not SAM 2.1 video tracking.
+- `createSlimSamSession()` — lazy, explicitly owned model/processor and one immutable Blob's image embeddings. Serialize `select(file, point)` calls using the **same Blob instance** for repeat selections; replacement Blob invalidates embeddings. Await `dispose()` while idle; terminate the dedicated worker for hard cancellation. No shared global model cache. The one-shot API still works and disposes automatically.
 - `SegmentationRegion` — simple transferable single-channel masks at inference
   size, with optional predicted-IoU score. Coordinates are relative to the
   original image, but masks are lower resolution; consuming apps must
@@ -53,3 +54,5 @@ its server. A local image must be provided: game ROMs/screenshots and model
 weights are not checked into the repo. The candidate has no production UI or
 Octobit consumer integration yet. First-run speed is **not** a live-video FPS
 measurement. See `docs/verification/2026-11-07-slimsam77-quantized-browser.md`.
+
+Real repeated-selection comparison: `node scripts/slimsam-session-browser-smoke.mjs` creates two synthetic local images, compares mask bytes and scores against one-shot calls, and reports timings. See docs/verification/2026-11-28-slimsam-session.md.

@@ -117,46 +117,118 @@ export async function selectSamPoints(
   )
 }
 
-/** Opt-in small, quantized ONNX SAM on CPU/WASM; callers own worker lifecycle. */
+/** A single-owner session. Keep at most one image's embeddings; the caller
+ * must serialize selections, dispose when idle, and terminate its worker to cancel. */
+export function createSlimSamSession() {
+  type Model = import('@huggingface/transformers').SamModel
+  type Processor = import('@huggingface/transformers').SamProcessor
+  type Tensor = import('@huggingface/transformers').Tensor
+  type Embeddings = Awaited<ReturnType<Model['get_image_embeddings']>>
+  let model: Model | undefined
+  let processor: Processor | undefined
+  let cached: {
+    file: Blob; originalWidth: number; originalHeight: number
+    width: number; height: number
+    originalSizes: [number, number][]; reshapedSizes: [number, number][]
+    embeddings: Embeddings
+  } | undefined
+  let busy = false
+  let disposed = false
+  function releaseImage() {
+    const old = cached
+    cached = undefined
+    if (old) {
+      old.embeddings.image_embeddings.dispose()
+      old.embeddings.image_positional_embeddings.dispose()
+    }
+  }
+  async function select(file: Blob, point: Point, onProgress?: ProgressCallback): Promise<SegmentationRegion[]> {
+    if (disposed) throw new Error('SlimSAM session is disposed')
+    if (busy) throw new Error('SlimSAM session is busy')
+    busy = true
+    try {
+      validateSegmentationSource(file)
+      const decoded = cached?.file === file ? undefined : await readBoundedImage(file)
+      validatePointInImage(point, decoded?.originalWidth ?? cached!.originalWidth,
+        decoded?.originalHeight ?? cached!.originalHeight)
+      const { env, AutoProcessor, SamModel, Tensor } = await import('@huggingface/transformers')
+      env.allowLocalModels = false
+      env.useBrowserCache = true
+      if (!model || !processor) {
+        onProgress?.('Loading SlimSAM-77 quantized model on CPU…')
+        const loaded = await SamModel.from_pretrained(SLIMSAM_MODEL.repo, {
+          device: SLIMSAM_MODEL.device, dtype: SLIMSAM_MODEL.dtype, revision: SLIMSAM_MODEL.revision,
+        }) as Model
+        try {
+          const candidate = await AutoProcessor.from_pretrained(SLIMSAM_MODEL.repo, {revision: SLIMSAM_MODEL.revision})
+          if (!('post_process_masks' in candidate) || typeof candidate.post_process_masks !== 'function' ||
+              !('reshape_input_points' in candidate) || typeof candidate.reshape_input_points !== 'function') {
+            throw new Error('Pinned SlimSAM checkpoint returned an incompatible processor')
+          }
+          processor = candidate as Processor
+          model = loaded
+        } catch (error) {
+          await loaded.dispose()
+          throw error
+        }
+      }
+      if (decoded) {
+        releaseImage()
+        onProgress?.('Encoding illustration locally…')
+        const inputs = await processor(decoded.image)
+        try {
+          const embeddings = await model.get_image_embeddings({pixel_values:inputs.pixel_values})
+          cached = {file, originalWidth:decoded.originalWidth, originalHeight:decoded.originalHeight,
+            width:decoded.image.width, height:decoded.image.height,
+            originalSizes:inputs.original_sizes, reshapedSizes:inputs.reshaped_input_sizes, embeddings}
+        } finally {
+          inputs.pixel_values.dispose()
+        }
+      }
+      const current = cached!
+      const {input_points} = prepareSamPointPrompts([{...point,label:1}],
+        current.originalWidth,current.originalHeight,current.width,current.height)
+      onProgress?.('Selecting point-guided object masks locally…')
+      let points: Tensor | undefined, labels: Tensor | undefined
+      let output: {pred_masks:Tensor;iou_scores:Tensor} | undefined
+      let masks: Tensor[] | undefined
+      try {
+        points = processor.reshape_input_points(input_points,current.originalSizes,current.reshapedSizes)
+        labels = new Tensor('int64',[1n],[1,1,1])
+        output = await model({...current.embeddings,input_points:points,input_labels:labels})
+        masks = await processor.post_process_masks(output!.pred_masks,current.originalSizes,current.reshapedSizes)
+        if (!Array.isArray(masks) || masks.length !== 1) throw new Error('SlimSAM did not return a single-image mask result')
+        return decodeSamMaskCandidates(new Uint8Array(masks[0].data as Uint8Array),masks[0].dims,
+          Float32Array.from(output!.iou_scores.data as Float32Array,Number))
+      } finally {
+        points?.dispose()
+        labels?.dispose()
+        output?.pred_masks.dispose()
+        output?.iou_scores.dispose()
+        if (Array.isArray(masks)) for (const mask of masks) mask.dispose()
+      }
+    } finally {
+      busy = false
+    }
+  }
+  async function dispose() {
+    if (busy) throw new Error('SlimSAM session is busy; terminate the worker to cancel')
+    if (disposed) return
+    disposed = true
+    releaseImage()
+    const old = model
+    model = undefined
+    processor = undefined
+    await old?.dispose()
+  }
+  return {select,dispose}
+}
+
+/** Compatibility one-shot path; no model or image retained after the call. */
 export async function selectSlimSamPoint(
-  file: Blob,
-  point: Point,
-  onProgress?: ProgressCallback,
+  file: Blob, point: Point, onProgress?: ProgressCallback,
 ): Promise<SegmentationRegion[]> {
-  validateSegmentationSource(file)
-  onProgress?.('Loading SlimSAM-77 quantized model on CPU (first use downloads weights)…')
-  const { env, AutoProcessor, SamModel } = await import('@huggingface/transformers')
-  env.allowLocalModels = false
-  env.useBrowserCache = true
-  const { image, originalWidth, originalHeight } = await readBoundedImage(file)
-  validatePointInImage(point, originalWidth, originalHeight)
-  const { input_points } = prepareSamPointPrompts(
-    [{ ...point, label: 1 }], originalWidth, originalHeight, image.width, image.height,
-  )
-  const model = await SamModel.from_pretrained(SLIMSAM_MODEL.repo, {
-    device: SLIMSAM_MODEL.device,
-    dtype: SLIMSAM_MODEL.dtype,
-    revision: SLIMSAM_MODEL.revision,
-  })
-  const processor = await AutoProcessor.from_pretrained(SLIMSAM_MODEL.repo, {
-    revision: SLIMSAM_MODEL.revision,
-  })
-  if (!('post_process_masks' in processor) ||
-      typeof processor.post_process_masks !== 'function') {
-    throw new Error('Pinned SlimSAM checkpoint returned an incompatible processor')
-  }
-  onProgress?.('Selecting point-guided object masks locally…')
-  const inputs = await processor(image, { input_points })
-  const output = await model(inputs)
-  const masks = await processor.post_process_masks(
-    output.pred_masks, inputs.original_sizes, inputs.reshaped_input_sizes,
-  )
-  if (!Array.isArray(masks) || masks.length !== 1) {
-    throw new Error('SlimSAM did not return a single-image mask result')
-  }
-  return decodeSamMaskCandidates(
-    new Uint8Array(masks[0].data),
-    masks[0].dims,
-    Float32Array.from(output.iou_scores.data, Number),
-  )
+  const session = createSlimSamSession()
+  try { return await session.select(file,point,onProgress) }
+  finally { await session.dispose() }
 }
