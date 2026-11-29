@@ -258,6 +258,55 @@ describe('LiteRtLmWorkerClient', () => {
     }
   });
 
+  it('exposes acknowledged termination without changing synchronous disposal',async()=>{
+    const worker=new FakeWorker(),client=new LiteRtLmWorkerClient(()=>worker);
+    const loading=client.load('model.task');
+    const rejected=expect(loading).rejects.toThrow(/disposed during model load/);
+    client.dispose();
+    let settled=false;
+    const done=client.disposeAsync();
+    void done.then(()=>{settled=true;});
+    await rejected;
+    expect(settled).toBe(false);
+    expect(client.disposeAsync()).toBe(done);
+    expect(worker.messages.filter(m=>m.type==='dispose')).toHaveLength(1);
+    worker.emit({type:'disposed'});
+    await expect(done).resolves.toEqual({kind:'acknowledged'});
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(await client.disposeAsync()).toEqual({kind:'acknowledged'});
+  });
+
+  it('distinguishes timeout from acknowledged native cleanup',async()=>{
+    vi.useFakeTimers();
+    try{
+      const worker=new FakeWorker(),client=new LiteRtLmWorkerClient(()=>worker);
+      const done=client.disposeAsync();
+      await vi.advanceTimersByTimeAsync(999);
+      expect(worker.terminate).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(done).resolves.toEqual({kind:'forced',reason:'timeout'});
+      expect(worker.terminate).toHaveBeenCalledOnce();
+    }finally{vi.useRealTimers();}
+  });
+
+  it('settles termination when posting disposal fails',async()=>{
+    const worker=new FakeWorker(),client=new LiteRtLmWorkerClient(()=>worker);
+    const pending=client.generate('hello',vi.fn());
+    const rejected=expect(pending).rejects.toThrow(/disposed during generation/);
+    vi.spyOn(worker,'postMessage').mockImplementation(()=>{throw Error('port closed')});
+    await expect(client.disposeAsync()).resolves.toEqual({kind:'forced',reason:'post-message-error'});
+    await rejected;
+    expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
+  it('settles on worker error while disposing',async()=>{
+    const worker=new FakeWorker(),client=new LiteRtLmWorkerClient(()=>worker);
+    const done=client.disposeAsync();
+    worker.onerror?.({message:'worker crashed'} as ErrorEvent);
+    await expect(done).resolves.toEqual({kind:'forced',reason:'worker-error'});
+    expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
   it('uses distinct disposal errors for independent pending generations', async () => {
     const worker = new FakeWorker();
     const client = new LiteRtLmWorkerClient(() => worker);

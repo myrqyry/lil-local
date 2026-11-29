@@ -286,3 +286,6 @@ export function proposeNativeTool(client: NarrowWorkerClient): Promise<LiteRtLmW
   }}]
   return client.generateWithTools('What is 2+2?', tools, undefined, {enableThinking:false})
 }
+
+// Public packed-consumer lifecycle contract. No worker is created here.
+export const disposeExternalWorker = (client: NarrowWorkerClient) => client.disposeAsync()

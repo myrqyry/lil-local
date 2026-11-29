@@ -11,6 +11,8 @@ export interface InferenceCoordinatorSnapshot {
   active: boolean
   activeLabel?: string
   queued: number
+  /** Independent resource retirement barriers, omitted when none are pending. */
+  pendingReleases?: number
 }
 
 export interface InferenceRunOptions {
@@ -36,6 +38,7 @@ export class InferenceCoordinator {
   private activeLabel: string | undefined
   private queue: QueuedTask[] = []
   private scheduled = false
+  private pendingReleases = 0
   private listeners = new Map<InferenceEvent, Set<InferenceListener>>()
 
   isBusy(): boolean {
@@ -43,7 +46,10 @@ export class InferenceCoordinator {
   }
 
   snapshot(): InferenceCoordinatorSnapshot {
-    return { active: this.isBusy(), activeLabel: this.activeLabel, queued: this.queue.length }
+    return {
+      active: this.isBusy(), activeLabel: this.activeLabel, queued: this.queue.length,
+      ...(this.pendingReleases ? {pendingReleases:this.pendingReleases} : {}),
+    }
   }
 
   on(event: InferenceEvent, listener: InferenceListener): () => void {
@@ -51,6 +57,23 @@ export class InferenceCoordinator {
     listeners.add(listener)
     this.listeners.set(event, listeners)
     return () => listeners.delete(listener)
+  }
+
+  /**
+   * Hold future admission while an independently running, bounded resource
+   * retirement settles. Does not interrupt an active task or claim device
+   * memory reclamation. Never pass a task queued on this same coordinator:
+   * it could not start while its own barrier was pending.
+   * The caller retains the original promise and owns failure handling.
+   */
+  deferAdmissionUntil<T>(completion: Promise<T>): Promise<T> {
+    this.pendingReleases += 1
+    const release = () => {
+      this.pendingReleases -= 1
+      this.schedule()
+    }
+    void completion.then(release, release)
+    return completion
   }
 
   run<T>(
@@ -114,11 +137,11 @@ export class InferenceCoordinator {
   }
 
   private schedule(): void {
-    if (this.isBusy() || this.scheduled) return
+    if (this.isBusy() || this.scheduled || this.pendingReleases) return
     this.scheduled = true
     queueMicrotask(() => {
       this.scheduled = false
-      if (this.isBusy() || this.queue.length === 0) return
+      if (this.isBusy() || this.pendingReleases || this.queue.length === 0) return
 
       let next = 0
       for (let i = 1; i < this.queue.length; i += 1) {

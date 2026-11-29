@@ -14,6 +14,11 @@ export interface LiteRtLmGenerationOptions extends LiteRtLmWorkerGenerationConfi
   onStats?: (data: LiteRtLmWorkerStats) => void;
 }
 
+/** Worker termination evidence, not a guarantee of immediate driver-level memory reclamation. */
+export type LiteRtLmWorkerDisposal =
+  | { kind: 'acknowledged' }
+  | { kind: 'forced'; reason: 'timeout' | 'worker-error' | 'post-message-error' };
+
 interface WorkerLike {
   postMessage(message: LiteRtLmWorkerRequest): void;
   terminate(): void;
@@ -153,6 +158,10 @@ export class LiteRtLmWorkerClient {
   private disposed = false;
   private terminationTimer: ReturnType<typeof setTimeout> | null = null;
   private terminated = false;
+  private resolveTermination!: (result: LiteRtLmWorkerDisposal) => void;
+  private readonly termination = new Promise<LiteRtLmWorkerDisposal>(resolve => {
+    this.resolveTermination = resolve;
+  });
 
   constructor(createWorker: () => WorkerLike = () => new Worker(new URL('./litertlm.worker.ts', import.meta.url), { type: 'module' })) {
     this.worker = createWorker();
@@ -256,17 +265,29 @@ export class LiteRtLmWorkerClient {
     this.loadPromise = null;
     this.loadRequest = null;
 
-    this.worker.postMessage({ type: 'dispose' });
-    // Give the worker a bounded opportunity to cancel/delete native resources
-    // before termination. The public API stays synchronous; local callers are
-    // rejected immediately while teardown completes in the worker.
-    this.terminationTimer = setTimeout(() => this.finishTermination(), 1_000);
-
     for (const [id, pending] of this.pending) {
       pending.cleanup();
       pending.reject(new Error(`LiteRT-LM worker disposed during generation ${id}`));
     }
     this.pending.clear();
+
+    // Arm before dispatch so even synchronous acknowledgements clear the timer.
+    this.terminationTimer = setTimeout(() => this.finishTermination({kind:'forced',reason:'timeout'}), 1_000);
+    try {
+      this.worker.postMessage({ type: 'dispose' });
+    } catch {
+      this.finishTermination({kind:'forced',reason:'post-message-error'});
+    }
+  }
+
+  /**
+   * Start disposal and wait for the worker acknowledgement or bounded forced
+   * termination. Legacy dispose() remains synchronous. All callers share the
+   * same terminal outcome. This is not a GPU memory reclamation fence.
+   */
+  disposeAsync(): Promise<LiteRtLmWorkerDisposal> {
+    this.dispose();
+    return this.termination;
   }
 
   private handleMessage(event: MessageEvent<LiteRtLmWorkerResponse>): void {
@@ -334,12 +355,12 @@ export class LiteRtLmWorkerClient {
         // informational here.
         break;
       case 'disposed':
-        this.finishTermination();
+        if (this.disposed) this.finishTermination({kind:'acknowledged'});
         break;
     }
   }
 
-  private finishTermination(): void {
+  private finishTermination(result: LiteRtLmWorkerDisposal): void {
     if (this.terminated) return;
     this.terminated = true;
     if (this.terminationTimer) {
@@ -349,6 +370,7 @@ export class LiteRtLmWorkerClient {
     this.worker.terminate();
     this.worker.onmessage = null;
     this.worker.onerror = null;
+    this.resolveTermination(result);
   }
 
   private handleError(event: ErrorEvent): void {
@@ -362,6 +384,6 @@ export class LiteRtLmWorkerClient {
       pending.reject(new Error(event.message));
     }
     this.pending.clear();
-    if (this.disposed) this.finishTermination();
+    if (this.disposed) this.finishTermination({kind:'forced',reason:'worker-error'});
   }
 }

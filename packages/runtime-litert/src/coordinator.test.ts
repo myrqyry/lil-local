@@ -69,3 +69,62 @@ describe('InferenceCoordinator listener isolation', () => {
     },
   )
 })
+
+describe('Independent resource retirement barriers', () => {
+  it('defers queued admission until all independent retirements settle, preserving priority and abort', async()=>{
+    const coordinator=new InferenceCoordinator(),order:string[]=[]
+    let releaseA!:()=>void,releaseB!:()=>void
+    const a=new Promise<void>(resolve=>{releaseA=resolve})
+    const b=new Promise<void>(resolve=>{releaseB=resolve})
+    coordinator.deferAdmissionUntil(a)
+    coordinator.deferAdmissionUntil(b)
+    const low=coordinator.run(async()=>{order.push('low')})
+    const high=coordinator.run(async()=>{order.push('high')},undefined,'high',{priority:1})
+    const controller=new AbortController()
+    const aborted=coordinator.run(async()=>{order.push('aborted')},controller.signal)
+    const rejection=expect(aborted).rejects.toMatchObject({name:'AbortError'})
+    controller.abort()
+    await rejection
+    await Promise.resolve()
+    expect(order).toEqual([])
+    expect(coordinator.snapshot()).toMatchObject({active:false,queued:2,pendingReleases:2})
+    releaseA()
+    await Promise.resolve()
+    expect(order).toEqual([])
+    releaseB()
+    await Promise.all([low,high])
+    expect(order).toEqual(['high','low'])
+    expect(coordinator.snapshot()).toEqual({active:false,activeLabel:undefined,queued:0})
+  })
+
+  it('allows active work to finish, then waits for retirement registered by a queue listener',async()=>{
+    const coordinator=new InferenceCoordinator()
+    let finish!:()=>void,release!:()=>void
+    const gate=new Promise<void>(resolve=>{finish=resolve})
+    const retire=new Promise<void>(resolve=>{release=resolve})
+    const active=coordinator.run(()=>gate,undefined,'active')
+    await vi.waitFor(()=>expect(coordinator.snapshot().activeLabel).toBe('active'))
+    const unsubscribe=coordinator.on('queued',()=>{coordinator.deferAdmissionUntil(retire)})
+    const task=vi.fn(async()=>42)
+    const next=coordinator.run(task,undefined,'next')
+    unsubscribe()
+    finish()
+    await active
+    await vi.waitFor(()=>expect(coordinator.snapshot().active).toBe(false))
+    expect(task).not.toHaveBeenCalled()
+    release()
+    await expect(next).resolves.toBe(42)
+  })
+
+  it('releases admission after a failed independent cleanup without swallowing its result',async()=>{
+    const coordinator=new InferenceCoordinator()
+    let fail!:(error:Error)=>void
+    const cleanup=new Promise<void>((_,reject)=>{fail=reject})
+    expect(coordinator.deferAdmissionUntil(cleanup)).toBe(cleanup)
+    const rejection=expect(cleanup).rejects.toThrow('cleanup failed')
+    const next=coordinator.run(async()=>42)
+    fail(Error('cleanup failed'))
+    await rejection
+    await expect(next).resolves.toBe(42)
+  })
+})

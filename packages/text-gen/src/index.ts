@@ -14,7 +14,7 @@ export {
   gemma4E4bGpuManifest,
   selectTextGenerationManifest,
 } from './manifest'
-export type { LiteRtLmGenerationOptions } from './worker/client'
+export type { LiteRtLmGenerationOptions, LiteRtLmWorkerDisposal } from './worker/client'
 export { LiteRtLmWorkerClient } from './worker/client'
 export {
   AdaptiveSpeculationController,
