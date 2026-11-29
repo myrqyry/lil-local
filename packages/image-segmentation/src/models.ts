@@ -16,6 +16,17 @@ export const SLIMSAM_MODEL = {
   quantizedWeightBytes: 13_785_975,
 } as const
 
+/** Explicit experimental GPU preset. Do not replace the portable Q8 default. */
+export const SLIMSAM_WEBGPU_MODEL = {
+  repo: SLIMSAM_MODEL.repo,
+  revision: SLIMSAM_MODEL.revision,
+  dtype: 'fp16',
+  device: 'webgpu',
+  label: 'SlimSAM-77 · experimental WebGPU FP16',
+  weightBytes: 20_720_775,
+} as const
+export type SlimSamBackend = 'wasm-q8' | 'webgpu-fp16'
+
 export const SAM2_MODEL_VARIANTS = {
   tiny: {
     repo: 'onnx-community/sam2.1-hiera-tiny-ONNX',

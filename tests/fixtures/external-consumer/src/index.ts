@@ -130,6 +130,7 @@ export const pointSegmentationVariants = SAM2_MODEL_VARIANTS
 export const compactPointSegmentationModel = SLIMSAM_MODEL
 export const externalCompactPointSegmentation = selectSlimSamPoint
 export const externalCompactSegmentationSession = createSlimSamSession
+export const externalExperimentalGpuSession = () => createSlimSamSession({backend: 'webgpu-fp16'})
 export const externalFaceSegmentation = suggestFaceRegions
 export const externalPointSegmentation = selectSamPoint
 export const externalSignedPointSegmentation = selectSamPoints

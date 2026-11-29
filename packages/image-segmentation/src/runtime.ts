@@ -3,7 +3,7 @@
  * by Transformers.js only when an application calls one of these methods.
  * Host applications own cancellation via worker termination, UI and cutouts.
  */
-import { FACE_PARSING_MODEL, SLIMSAM_MODEL, getSam2ModelVariant, type Sam2Variant } from './models'
+import { FACE_PARSING_MODEL, SLIMSAM_MODEL, SLIMSAM_WEBGPU_MODEL, getSam2ModelVariant, type Sam2Variant, type SlimSamBackend } from './models'
 import {
   normalizeFaceMaskLabel, validatePointInImage, validateRegion,
   validateSegmentationSource, validateSourceDimensions,
@@ -119,7 +119,10 @@ export async function selectSamPoints(
 
 /** A single-owner session. Keep at most one image's embeddings; the caller
  * must serialize selections, dispose when idle, and terminate its worker to cancel. */
-export function createSlimSamSession() {
+export function createSlimSamSession(options: { backend?: SlimSamBackend } = {}) {
+  const backend = options.backend ?? 'wasm-q8'
+  if (backend !== 'wasm-q8' && backend !== 'webgpu-fp16') throw new Error('Unsupported SlimSAM backend')
+  const preset = backend === 'webgpu-fp16' ? SLIMSAM_WEBGPU_MODEL : SLIMSAM_MODEL
   type Model = import('@huggingface/transformers').SamModel
   type Processor = import('@huggingface/transformers').SamProcessor
   type Tensor = import('@huggingface/transformers').Tensor
@@ -155,12 +158,19 @@ export function createSlimSamSession() {
       env.allowLocalModels = false
       env.useBrowserCache = true
       if (!model || !processor) {
-        onProgress?.('Loading SlimSAM-77 quantized model on CPU…')
-        const loaded = await SamModel.from_pretrained(SLIMSAM_MODEL.repo, {
-          device: SLIMSAM_MODEL.device, dtype: SLIMSAM_MODEL.dtype, revision: SLIMSAM_MODEL.revision,
+        if (backend === 'webgpu-fp16') {
+          const adapter = await globalThis.navigator?.gpu?.requestAdapter({powerPreference:'high-performance'})
+          if (!adapter || adapter.info?.isFallbackAdapter) throw new Error('SlimSAM FP16 requires a hardware WebGPU adapter')
+          if (!adapter.features.has('shader-f16')) throw new Error('SlimSAM FP16 requires WebGPU shader-f16 support')
+        }
+        onProgress?.(backend === 'webgpu-fp16'
+          ? 'Loading experimental SlimSAM-77 WebGPU FP16 model…'
+          : 'Loading SlimSAM-77 quantized model on CPU…')
+        const loaded = await SamModel.from_pretrained(preset.repo, {
+          device: preset.device, dtype: preset.dtype, revision: preset.revision,
         }) as Model
         try {
-          const candidate = await AutoProcessor.from_pretrained(SLIMSAM_MODEL.repo, {revision: SLIMSAM_MODEL.revision})
+          const candidate = await AutoProcessor.from_pretrained(preset.repo, {revision: preset.revision})
           if (!('post_process_masks' in candidate) || typeof candidate.post_process_masks !== 'function' ||
               !('reshape_input_points' in candidate) || typeof candidate.reshape_input_points !== 'function') {
             throw new Error('Pinned SlimSAM checkpoint returned an incompatible processor')

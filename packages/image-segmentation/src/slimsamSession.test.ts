@@ -15,10 +15,35 @@ vi.mock('@huggingface/transformers', () => ({
   AutoProcessor:{from_pretrained:mock.loadProcessor},
   Tensor: class { dispose=vi.fn() },
 }))
-afterEach(()=>vi.clearAllMocks())
+afterEach(()=>{vi.clearAllMocks();vi.unstubAllGlobals()})
 const image = () => new Blob(['image'],{type:'image/png'})
 
 describe('bounded SlimSAM session',()=>{
+  it('preserves the default WASM Q8 selection and requires explicit hardware FP16 opt-in',async()=>{
+    const cpu=createSlimSamSession()
+    await cpu.select(image(),{x:0,y:0})
+    expect(mock.load).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({device:'wasm',dtype:'q8'}))
+    await cpu.dispose()
+    vi.stubGlobal('navigator',{gpu:{requestAdapter:vi.fn().mockResolvedValue({info:{isFallbackAdapter:false},features:new Set(['shader-f16'])})}})
+    const gpu=createSlimSamSession({backend:'webgpu-fp16'})
+    await gpu.select(image(),{x:0,y:0})
+    expect(mock.load).toHaveBeenLastCalledWith(expect.any(String),expect.objectContaining({device:'webgpu',dtype:'fp16'}))
+    await gpu.dispose()
+  })
+  it('rejects missing FP16 capability before loading, and does not silently fall back',async()=>{
+    vi.stubGlobal('navigator',{gpu:{requestAdapter:vi.fn().mockResolvedValue({info:{isFallbackAdapter:false},features:new Set()})}})
+    const gpu=createSlimSamSession({backend:'webgpu-fp16'})
+    await expect(gpu.select(image(),{x:0,y:0})).rejects.toThrow(/shader-f16/)
+    expect(mock.load).not.toHaveBeenCalled()
+    await gpu.dispose()
+    vi.stubGlobal('navigator',{gpu:{requestAdapter:vi.fn().mockResolvedValue({info:{isFallbackAdapter:false},features:new Set(['shader-f16'])})}})
+    mock.load.mockRejectedValueOnce(new Error('GPU allocation failed'))
+    const failed=createSlimSamSession({backend:'webgpu-fp16'})
+    await expect(failed.select(image(),{x:0,y:0})).rejects.toThrow('GPU allocation failed')
+    expect(mock.load).toHaveBeenCalledTimes(1)
+    expect(mock.load).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({device:'webgpu',dtype:'fp16'}))
+    await failed.dispose()
+  })
   it('reuses one model and exact Blob embeddings, releases on replacement and disposal',async()=>{
     const session=createSlimSamSession()
     const a=image(),b=image()

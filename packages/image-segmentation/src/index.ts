@@ -1,7 +1,7 @@
 export {
-  FACE_PARSING_MODEL, SLIMSAM_MODEL, SAM2_MODEL_VARIANTS, getSam2ModelVariant,
+  FACE_PARSING_MODEL, SLIMSAM_MODEL, SLIMSAM_WEBGPU_MODEL, SAM2_MODEL_VARIANTS, getSam2ModelVariant,
 } from './models'
-export type { Sam2Variant } from './models'
+export type { Sam2Variant, SlimSamBackend } from './models'
 export {
   normalizeFaceMaskLabel, validateSegmentationSource, validateSourceDimensions,
   validatePointInImage, validateRegion,
