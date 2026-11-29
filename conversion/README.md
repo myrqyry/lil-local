@@ -64,3 +64,7 @@ Lil Local does not import the Android-specific patch toolkit wholesale because i
 runtime target is browser LiteRT.js/WebGPU. Instead, the durable mechanism adopted
 here is stronger evidence: numeric parity can now be recorded in runtime
 qualification results, and Android-only evidence stays clearly scoped.
+
+## Additional native evidence
+
+[Music singing CTC](singing-ctc.md) records a separately pinned native-qualified candidate and browser conversion gates. It does not change the original Android candidate manifest or advertise a runnable browser model.
