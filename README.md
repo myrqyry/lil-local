@@ -159,6 +159,15 @@ not a new Live Vision selector entry.
 
 See the [actual SlimSAM browser qualification](docs/verification/2026-11-07-slimsam77-quantized-browser.md).
 
+For repeated point prompts, `createSlimSamSession` retains the model and
+one immutable image Blob's embeddings. The default remains Q8/WASM.
+An explicit experimental FP16/WebGPU session requires a hardware adapter
+with shader-f16; it never silently retries CPU. See the
+[session evidence](docs/verification/2026-11-28-slimsam-session.md) and
+[WebGPU qualification](docs/verification/2026-11-28-slimsam-webgpu.md).
+The GPU evidence is limited to one tested desktop configuration and
+synthetic fixtures; mask ranking can differ between backends.
+
 ## What it provides
 
 ### Lil Local model library
@@ -218,7 +227,8 @@ runtime behavior needed by real applications:
 - named-signature inference
 - model preflight with bounded synthetic inputs
 - automatic cleanup of temporary preflight tensors and outputs
-- shared inference coordination for serialized accelerator work
+- shared inference coordination for serialized accelerator work, with independent teardown admission barriers
+- awaitable LiteRT-LM worker retirement distinguishing acknowledged cleanup from bounded forced termination ([verification](docs/verification/2026-11-28-worker-retirement.md)); not a GPU memory reclamation guarantee
 - compile, inference, fallback, and preflight telemetry
 - bounded telemetry history
 - tensor helpers and GPU-buffer capability probing
