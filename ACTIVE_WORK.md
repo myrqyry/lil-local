@@ -1,4 +1,8 @@
 <!-- meristem-template:v1 -->
+## 2026-12-03 — Optional Gaussian compression candidate
+- Native Qualcomm L-GSC at pinned a78ee6e built and round-tripped 100,000 deterministic synthetic SHARP PLY vertices at all three levels; clean reproduction matched sizes and error bounds. Level 1: 967,071 bytes versus 5,600,797-byte PLY. Opt-in harness and evidence: [qualification receipt](docs/verification/2026-12-03-lgsc-native-candidate.md).
+- Candidate only: no runtime dependency, WASM, real SHARP inference, rendered quality, SPZ comparison or OBS/Renderloom integration. Direct array convention conversion and metadata envelope needed; upstream untrusted-input decoding is not qualified. No model downloads or new product feature.
+
 
 ## 2026-11-26 — Shared verified model and runtime acquisition for Octobit
 - Extracted the proven generic Cache Storage download/verification, revision inspection and scoped removal mechanisms into `@lil-local/browser-cache/verified`. Existing OPFS API and keys unchanged. Caller-specific legacy verification headers and pack cache/marker identities are configurable. Model-specific pinned manifests now live in `depth-estimation/asset-catalog` and `image-segmentation/asset-catalog`, without importing Transformers.js.

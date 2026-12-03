@@ -72,6 +72,13 @@ Keep the graph and sidecar from the **same export/precision**; default
 sidecar metadata path is `<graph filename>.data`, overridable through
 `externalDataPath`.
 
+## Optional Gaussian compression research
+
+The native Qualcomm L-GSC candidate has a reproducible, opt-in synthetic
+round-trip benchmark; it is not a runtime dependency or supported browser
+codec. See the [qualification receipt](../../docs/verification/2026-12-03-lgsc-native-candidate.md)
+for the pinned upstream revision, results and remaining safety/metadata work.
+
 ## Validation
 
 - `pnpm --filter @lil-local/sharp-onnx test`
