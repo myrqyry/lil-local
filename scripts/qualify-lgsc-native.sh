@@ -14,7 +14,7 @@ node "$root/scripts/qa/lgsc-sharp-fixture.mjs" "$scratch/sharp.ply"
 cmake -S "$upstream" -B "$scratch/build" -DCMAKE_BUILD_TYPE=Release
 cmake --build "$scratch/build" --parallel 2
 "${CXX:-g++}" -std=c++14 -O2 -I"$upstream/source" \
-  "$root/scripts/qa/lgsc-sharp-bench.cpp" "$scratch/build/source/liblgsc.a" \
+  "$root/scripts/qa/gaussian-sharp-bench.cpp" "$scratch/build/source/liblgsc.a" \
   "$scratch/build/dependencies/zlib-1.3.1/libz.a" -o "$scratch/bench"
 for level in 0 1 2; do
   "$scratch/bench" "$scratch/sharp.ply" "$level"

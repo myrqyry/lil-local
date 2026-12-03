@@ -1,7 +1,11 @@
 <!-- meristem-template:v1 -->
+## 2026-12-03 — Native Gaussian codec comparison
+- SPZ v3/v4 built and tested against the same SHARP fixture via common native harness. All five codec modes reproduced sizes and error budgets from clean builds. SPZ v4 468,856 bytes, ~23.8/5.8 ms encode/decode; L-GSC retains better scale/position precision. [Comparison receipt](docs/verification/2026-12-03-spz-native-comparison.md).
+- Next: codec-independent metadata/conventions, explicit bounded decode, real rendered fixture, browser worker/WASM qualification. Candidate results only; no runtime default or dependency.
+
 ## 2026-12-03 — Optional Gaussian compression candidate
 - Native Qualcomm L-GSC at pinned a78ee6e built and round-tripped 100,000 deterministic synthetic SHARP PLY vertices at all three levels; clean reproduction matched sizes and error bounds. Level 1: 967,071 bytes versus 5,600,797-byte PLY. Opt-in harness and evidence: [qualification receipt](docs/verification/2026-12-03-lgsc-native-candidate.md).
-- Candidate only: no runtime dependency, WASM, real SHARP inference, rendered quality, SPZ comparison or OBS/Renderloom integration. Direct array convention conversion and metadata envelope needed; upstream untrusted-input decoding is not qualified. No model downloads or new product feature.
+- Candidate only: no runtime dependency, WASM, real SHARP inference, rendered quality or OBS/Renderloom integration. Direct array convention conversion and metadata envelope needed; upstream untrusted-input decoding is not qualified. No model downloads or new product feature.
 
 
 ## 2026-11-26 — Shared verified model and runtime acquisition for Octobit
