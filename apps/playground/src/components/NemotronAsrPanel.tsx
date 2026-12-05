@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHUNK_SAMPLES, decodeAudioFile, logMelSpectrogram } from '@lil-local/nemotron-asr'
 import { NemotronClient } from '@lil-local/nemotron-asr'
-import { chooseNemotronBackend, validateAudioSamples, type NemotronBackend } from '@lil-local/nemotron-asr'
+import { chooseNemotronBackend, validateAudioSamples, type NemotronBackend, type NemotronAssets } from '@lil-local/nemotron-asr'
 
 const WORKLET_SOURCE = `
 class LilLocalPcmCapture extends AudioWorkletProcessor {
@@ -39,7 +39,7 @@ type Microphone = {
   worklet: AudioWorkletNode
 }
 
-export function NemotronAsrPanel() {
+export function NemotronAsrPanel({ assets }: { assets?: NemotronAssets; initialPreset?: string } = {}) {
   const clientRef = useRef<NemotronClient | null>(null)
   const microphoneRef = useRef<Microphone | null>(null)
   const recordingRef = useRef(false)
@@ -71,7 +71,7 @@ export function NemotronAsrPanel() {
   const load = async () => {
     if (busy || ready) return
     setBusy(true); setError('')
-    const client = new NemotronClient()
+    const client = new NemotronClient({ assets })
     clientRef.current = client
     try {
       const resolved = chooseNemotronBackend('gpu' in navigator, backend)
@@ -198,7 +198,7 @@ export function NemotronAsrPanel() {
       {error && <p role="alert" className="text-sm text-error">{error}</p>}
       <div className="min-h-36 rounded-xl bg-surface-container p-3 whitespace-pre-wrap break-words" aria-label="Transcript">{transcript || 'The transcript will appear here as local inference progresses.'}</div>
       {transcript && <button className="rounded border border-outline px-3 py-2 text-sm" onClick={() => void navigator.clipboard.writeText(transcript)}>Copy transcript</button>}
-      <p className="text-xs text-on-surface-variant">Source: People-11/Nemotron_Web (MIT); model weights have separate NVIDIA terms. No automatic cloud ASR fallback. Browser inference performance has not yet been qualified here.</p>
+      <p className="text-xs text-on-surface-variant">Source: People-11/Nemotron_Web (MIT); model weights have separate NVIDIA terms. No automatic cloud ASR fallback. Hardware WebGPU and WASM verified on a local speech fixture; performance varies by device.</p>
     </section>
   )
 }

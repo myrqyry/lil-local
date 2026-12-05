@@ -138,3 +138,15 @@ their owner sessions; actual GPU cleanup passed. See
 `docs/verification/2026-12-05-nemotron-webgpu.md`. Hardware adapter
 availability can vary by browser launch; no software fallback is
 counted as WebGPU acceptance.
+
+### Browser capture integration
+
+The playground's real microphone panel passed repeated start/stop,
+20-second and 6-second simulated recordings, final flush and active
+unmount on hardware WebGPU. All worker requests drained and tracks
+ended, with model disposal acknowledged. The explicit local asset
+override uses the existing client contract. See
+`docs/verification/2026-12-05-nemotron-microphone-browser.md` for
+sample-count evidence and the opt-in simulated-device smoke test.
+Physical microphones, sustained WASM capture and bounded backpressure
+are not yet qualified.
