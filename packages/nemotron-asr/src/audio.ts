@@ -1,4 +1,6 @@
 /* Adapted from People-11/Nemotron_Web (MIT); see LICENSE.upstream.txt. */
+import { decodePortablePcm, type PortableAudioOptions } from "./portable-audio";
+
 export const SAMPLE_RATE = 16_000;
 export const N_FFT = 512;
 export const WIN_LENGTH = 400;
@@ -20,7 +22,41 @@ export interface MelSpectrogram {
   samples: number;
 }
 
-export async function decodeAudioFile(file: File): Promise<Float32Array> {
+export interface PortableAudioFileOptions extends PortableAudioOptions {
+  /** Explicit opt-in: local, caller-supplied compatible Symphonia WASM bytes. */
+  moduleBytes: Uint8Array;
+}
+
+export async function decodeAudioFile(file: File, portable?: PortableAudioFileOptions): Promise<Float32Array> {
+  if (portable) {
+    if (portable.signal?.aborted) throw new DOMException("Audio decode aborted", "AbortError");
+    if (!file.size || file.size > 64 * 1024 * 1024) throw new Error("Invalid input size");
+    const decoded = await decodePortablePcm(new Uint8Array(await file.arrayBuffer()), portable.moduleBytes, portable);
+    if (decoded.channels > 2 || decoded.rate < 8000 || decoded.rate > 96000)
+      throw new Error("Portable ASR audio requires mono/stereo PCM at 8–96 kHz");
+    const frames = decoded.pcm.length / decoded.channels;
+    const channels = Array.from({ length: decoded.channels }, (_, channel) => {
+      const samples = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) samples[i] = decoded.pcm[i * decoded.channels + channel];
+      return samples;
+    });
+    if (decoded.rate === SAMPLE_RATE) return downmixToMono(channels);
+    // Preserve browser-native resampling. The worker does decoding, not
+    // rate conversion; a native-rate 16 kHz file never needs Web Audio.
+    const outputFrames = Math.max(1, Math.round(frames * SAMPLE_RATE / decoded.rate));
+    if (outputFrames * decoded.channels > (portable.maxSamples ?? 16_000_000))
+      throw new Error("Resampled PCM exceeds sample budget");
+    const context = new OfflineAudioContext(decoded.channels, outputFrames, SAMPLE_RATE);
+    const buffer = context.createBuffer(decoded.channels, frames, decoded.rate);
+    channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
+    const source = context.createBufferSource();
+    source.buffer = buffer;
+    source.connect(context.destination);
+    source.start();
+    const rendered = await context.startRendering();
+    if (portable.signal?.aborted) throw new DOMException("Audio decode aborted", "AbortError");
+    return downmixToMono(Array.from({ length: decoded.channels }, (_, channel) => rendered.getChannelData(channel)));
+  }
   const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   const decoded = await context.decodeAudioData(await file.arrayBuffer());
   return downmixToMono(

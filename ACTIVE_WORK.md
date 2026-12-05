@@ -15,6 +15,10 @@
 
 # Active Work
 
+## 2026-12-04 — Opt-in portable audio decode
+- Nemotron package exposes one-shot worker decodePortablePcm and explicit decodeAudioFile portable module option; defaults unchanged. Caller supplies built Wasm bytes, no module/model download or automatic fallback. Self-contained pinned reduced-feature Rust snapshot from Droplette 78dbc5af, no sibling runtime dependency.
+- WASM build 1,123,279 bytes; strict Clippy and 2 Rust tests, 11 package tests and typecheck passed. Offline Chromium/Vite worker accepted synthetic Vorbis mono16k and stereo48k; source PCM counts 32,137 and 96,137, max errors <=2.39e-7 vs Chromium. Actual ASR frontend reached 32,137 and 32,046 mono samples at 16k, 201 mel frames each. Short 0.2s fixture: Symphonia/SoundFile 3,200 samples vs Chromium 2,944; independent PCM16 max difference 1.525e-5; 21 mel frames. No external HTTP, ownership/budget/invalid/abort/retry passed. No model inference, no default playground change, no published binary.
+
 ## 2026-11-11 — Nemotron 3.5 ONNX ASR moves from playground into Lil Local's public package
 - **Verified slice:** Existing Nemotron ONNX worker, engine and audio preprocessing were moved without duplication to `@lil-local/nemotron-asr`; the playground consumes that public package. Caller PCM is copied before transfer. Package tests (6/6) and typecheck passed, packed external-consumer import/build passed, real Chromium started/disposed the relocated worker without external network or page errors, and full `pnpm verify` exited 0. See [verification and boundaries](docs/verification/2026-11-11-nemotron-asr-extraction.md).
 - **Remaining acceptance:** Real model transcription must be requalified after relocation. Veyax still pins the old Lil Local revision and has no tab-audio capture. Next is a deliberate, resource-aware inference run followed by a coherent downstream pin upgrade and explicit audio-to-reaction integration; no new duplicate model driver or cloud fallback.

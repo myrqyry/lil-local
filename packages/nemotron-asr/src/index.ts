@@ -9,5 +9,6 @@ export {
 } from './nemotron-client'
 export {
   CHUNK_SAMPLES, SAMPLE_RATE, decodeAudioFile, downmixToMono,
-  logMelSpectrogram, type MelSpectrogram,
+  logMelSpectrogram, type MelSpectrogram, type PortableAudioFileOptions,
 } from './audio'
+export { decodePortablePcm, type PortablePcm, type PortableAudioOptions } from './portable-audio'

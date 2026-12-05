@@ -71,3 +71,41 @@ integrity checking, or native cancellation beyond its implemented API.
 - **Not yet requalified:** a speech transcription using the full ONNX model
   through the relocated worker, microphone recording after migration, other
   platforms, and performance / memory in sustained sessions.
+
+## Optional portable file decoding
+
+The default `decodeAudioFile(file)` still uses Web Audio. Consumers
+can explicitly supply a compatible local Symphonia module:
+
+```ts
+const pcm = await decodeAudioFile(selectedFile, {
+  moduleBytes: localWasmBytes,
+  maxSamples: 16_000_000,
+  signal: controller.signal,
+})
+```
+
+The worker decodes bounded bytes to owned interleaved PCM with source
+rate and channel count. `decodePortablePcm(bytes, moduleBytes, options)`
+also exposes this raw result for other consumers. Each call owns a
+one-shot worker with cancellation and timeout; caller arrays are not
+detached. There is no automatic fallback or remote decode. The
+ASR adapter supports mono/stereo at 8–96 kHz; 16 kHz bypasses Web
+Audio entirely, other rates use OfflineAudioContext for resampling.
+Resampling is not promised to be bit-identical to decodeAudioData.
+Abort cannot interrupt an already-started Web Audio rendering operation,
+but its result is discarded. The input and decoded sample caps are
+logical limits, not hard peak-memory limits.
+
+Build the optional module from `native/symphonia-audio`; the
+checked-in source enables WAV/PCM, FLAC, MP3 and Ogg Vorbis only.
+No generated module, model weight or new network fetch is bundled.
+The playground default is unchanged.
+
+Physical Chromium verification: native-rate 16 kHz and 48 kHz
+stereo Vorbis reached the real log-mel frontend (32,137 / 32,046
+16 kHz samples; 201 frames each). Short Vorbis preserved all 3,200
+frames vs Chromium's 2,944 and matched independent PCM16 within one
+half LSB (1.53e-5). Invalid bytes, sample budget, abort, retry and
+caller ownership passed with no external HTTP requests. No actual
+ASR model inference or transcript parity was tested in this change.
