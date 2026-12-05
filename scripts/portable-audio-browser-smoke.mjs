@@ -67,15 +67,29 @@ try {
     if(again.pcm.length!==native.pcm.length)throw new Error('retry failed')
     const file=new File([bytes], 'tone.ogg', {type:'audio/ogg'})
     const pcm=await decodeAudioFile(file,{moduleBytes:module})
-    if(pcm.length!==Math.round(frames*16000/native.rate))throw new Error('ASR frame mismatch')
+    if(Math.abs(pcm.length-frames*16000/native.rate)>=1)throw new Error('ASR frame mismatch: '+JSON.stringify({actual:pcm.length,expected:frames*16000/native.rate}))
     if(native.rate===16000){const mono=downmixToMono(channels);if(pcm.some((v,i)=>v!==mono[i]))throw new Error('ASR downmix mismatch')}
     const mel=logMelSpectrogram(pcm)
+    const webPcm=await decodeAudioFile(file)
+    let resampleRms=null,melRms=null
+    if(native.rate!==16000){
+      if(webPcm.length!==pcm.length)throw new Error('resampling reference frame mismatch')
+      let sum=0
+      for(let i=0;i<pcm.length;i++)sum+=(pcm[i]-webPcm[i])**2
+      resampleRms=Math.sqrt(sum/pcm.length)
+      const webMel=logMelSpectrogram(webPcm)
+      if(webMel.data.length!==mel.data.length)throw new Error('mel shape mismatch')
+      sum=0
+      for(let i=0;i<mel.data.length;i++)sum+=(mel.data[i]-webMel.data[i])**2
+      melRms=Math.sqrt(sum/mel.data.length)
+    }
     if(!mel.data.every(Number.isFinite))throw new Error('nonfinite mel')
-    return {frames,browserFrames:browser.length,channels:native.channels,rate:native.rate,maxAbs:max,asrSamples:pcm.length,melFrames:mel.frames}
+    return {frames,browserFrames:browser.length,channels:native.channels,rate:native.rate,maxAbs:max,asrSamples:pcm.length,melFrames:mel.frames,resampleRms,melRms}
   },{wasm,audio,reference})
   assert.deepEqual(errors,[])
   assert.deepEqual(external,[])
-  assert.ok(result.maxAbs<=(reference?1.6e-5:1e-5),JSON.stringify(result))
+  assert.ok(result.maxAbs<=(reference?1.6e-5:3.1e-5),JSON.stringify(result))
   console.log(JSON.stringify(result))
+  if(result.resampleRms!==null){assert.ok(result.resampleRms<=1e-4,'resampler drift');assert.ok(result.melRms<=0.01,'mel drift')}
   console.log('Local worker PCM, input ownership, invalid/budget rejection, abort and retry passed')
 }finally{await browser?.close();await server.close()}

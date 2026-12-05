@@ -35,33 +35,53 @@ export async function decodeAudioFile(file: File, portable?: PortableAudioFileOp
     if (decoded.channels > 2 || decoded.rate < 8000 || decoded.rate > 96000)
       throw new Error("Portable ASR audio requires mono/stereo PCM at 8–96 kHz");
     const frames = decoded.pcm.length / decoded.channels;
-    const channels = Array.from({ length: decoded.channels }, (_, channel) => {
-      const samples = new Float32Array(frames);
-      for (let i = 0; i < frames; i++) samples[i] = decoded.pcm[i * decoded.channels + channel];
-      return samples;
-    });
-    if (decoded.rate === SAMPLE_RATE) return downmixToMono(channels);
-    // Preserve browser-native resampling. The worker does decoding, not
-    // rate conversion; a native-rate 16 kHz file never needs Web Audio.
+    if (decoded.rate === SAMPLE_RATE) {
+      const channels = Array.from({ length: decoded.channels }, (_, channel) => {
+        const samples = new Float32Array(frames);
+        for (let i = 0; i < frames; i++) samples[i] = decoded.pcm[i * decoded.channels + channel];
+        return samples;
+      });
+      return downmixToMono(channels);
+    }
+    // Feed lossless canonical float PCM through the same decodeAudioData
+    // resampler as the default path. AudioBufferSourceNode rendering uses
+    // a different filter and was observed to change the ASR features.
     const outputFrames = Math.max(1, Math.round(frames * SAMPLE_RATE / decoded.rate));
-    if (outputFrames * decoded.channels > (portable.maxSamples ?? 16_000_000))
+    const budget = portable.maxSamples ?? 16_000_000;
+    if (outputFrames * decoded.channels > budget)
       throw new Error("Resampled PCM exceeds sample budget");
-    const context = new OfflineAudioContext(decoded.channels, outputFrames, SAMPLE_RATE);
-    const buffer = context.createBuffer(decoded.channels, frames, decoded.rate);
-    channels.forEach((samples, channel) => buffer.copyToChannel(samples, channel));
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    source.start();
-    const rendered = await context.startRendering();
+    const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
+    const rendered = await context.decodeAudioData(floatPcmWav(decoded.pcm, decoded.rate, decoded.channels));
     if (portable.signal?.aborted) throw new DOMException("Audio decode aborted", "AbortError");
-    return downmixToMono(Array.from({ length: decoded.channels }, (_, channel) => rendered.getChannelData(channel)));
+    if (rendered.numberOfChannels !== decoded.channels ||
+        !rendered.length || rendered.length * rendered.numberOfChannels > budget)
+      throw new Error("Invalid resampled PCM layout or budget");
+    const mono = downmixToMono(Array.from({ length: rendered.numberOfChannels }, (_, channel) => rendered.getChannelData(channel)));
+    if (!mono.every(Number.isFinite)) throw new Error("Nonfinite resampled PCM");
+    return mono;
   }
   const context = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   const decoded = await context.decodeAudioData(await file.arrayBuffer());
   return downmixToMono(
     Array.from({ length: decoded.numberOfChannels }, (_, channel) => decoded.getChannelData(channel)),
   );
+}
+
+/** In-memory IEEE float32 WAV, no quantization or file/network I/O. */
+function floatPcmWav(pcm: Float32Array, rate: number, channels: number): ArrayBuffer {
+  const buffer = new ArrayBuffer(44 + pcm.length * 4);
+  const view = new DataView(buffer);
+  const tag = (offset: number, value: string) => {
+    for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i));
+  };
+  tag(0, "RIFF"); view.setUint32(4, buffer.byteLength - 8, true);
+  tag(8, "WAVE"); tag(12, "fmt "); view.setUint32(16, 16, true);
+  view.setUint16(20, 3, true); view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * channels * 4, true);
+  view.setUint16(32, channels * 4, true); view.setUint16(34, 32, true);
+  tag(36, "data"); view.setUint32(40, pcm.length * 4, true);
+  for (let i = 0; i < pcm.length; i++) view.setFloat32(44 + i * 4, pcm[i], true);
+  return buffer;
 }
 
 export function downmixToMono(channels: readonly Float32Array[]): Float32Array {

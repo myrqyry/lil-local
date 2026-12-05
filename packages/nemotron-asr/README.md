@@ -91,9 +91,10 @@ also exposes this raw result for other consumers. Each call owns a
 one-shot worker with cancellation and timeout; caller arrays are not
 detached. There is no automatic fallback or remote decode. The
 ASR adapter supports mono/stereo at 8–96 kHz; 16 kHz bypasses Web
-Audio entirely, other rates use OfflineAudioContext for resampling.
-Resampling is not promised to be bit-identical to decodeAudioData.
-Abort cannot interrupt an already-started Web Audio rendering operation,
+Audio entirely; other rates encode in-memory IEEE float PCM WAV and
+use the same OfflineAudioContext.decodeAudioData resampler as the default
+path. Raw codec scaling can still differ. Abort cannot interrupt an
+already-started Web Audio decode operation,
 but its result is discarded. The input and decoded sample caps are
 logical limits, not hard peak-memory limits.
 
@@ -103,9 +104,10 @@ No generated module, model weight or new network fetch is bundled.
 The playground default is unchanged.
 
 Physical Chromium verification: native-rate 16 kHz and 48 kHz
-stereo Vorbis reached the real log-mel frontend (32,137 / 32,046
+stereo Vorbis reached the real log-mel frontend (32,137 / 32,045
 16 kHz samples; 201 frames each). Short Vorbis preserved all 3,200
 frames vs Chromium's 2,944 and matched independent PCM16 within one
 half LSB (1.53e-5). Invalid bytes, sample budget, abort, retry and
-caller ownership passed with no external HTTP requests. No actual
-ASR model inference or transcript parity was tested in this change.
+caller ownership passed with no external HTTP requests. Real model inference was subsequently tested; see
+`docs/verification/2026-12-04-portable-audio-asr.md` for transcript
+parity and the separate failed recognition-quality gate.
