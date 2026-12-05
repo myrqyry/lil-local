@@ -6,9 +6,13 @@ import { resolve } from 'node:path'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
 
-const [wasmPath, audioPath, modelDirectory, backend='wasm', expectedText] = process.argv.slice(2)
+const [wasmPath, audioPath, modelDirectory, backend='wasm', expectedText, languageArg='101', streamArg] = process.argv.slice(2)
 assert.ok(wasmPath && audioPath && modelDirectory && expectedText, 'provide WASM, audio, local model directory, backend, expected transcript')
 assert.ok(['wasm','webgpu'].includes(backend))
+const includeStreaming=streamArg==='stream'
+assert.ok(streamArg===undefined||includeStreaming,'optional final argument must be stream')
+const languageId=Number(languageArg)
+assert.ok(Number.isInteger(languageId)&&languageId>=0&&languageId<128,'invalid prompt ID')
 const files = ['tokenizer.json','encoder.onnx','encoder.onnx.data','decoder.onnx','decoder.onnx.data','joint.onnx.data']
 for(const name of files) assert.ok((await stat(resolve(modelDirectory,name))).size>0)
 const wasm = Array.from(await readFile(wasmPath))
@@ -52,7 +56,7 @@ try {
     external.push(route.request().url());return route.abort()
   })
   await page.goto(origin+'/portable-asr-test')
-  const result=await page.evaluate(async({wasm,audio,backend,origin,fileName})=>{
+  const result=await page.evaluate(async({wasm,audio,backend,origin,fileName,languageId,includeStreaming})=>{
     const {NemotronClient,decodeAudioFile,logMelSpectrogram,CHUNK_SAMPLES}=await import('/packages/nemotron-asr/src/index.ts')
     const file=new File([new Uint8Array(audio)],fileName)
     const client=new NemotronClient({assets:{modelRoot:origin+'/local-model',jointModelUrl:origin+'/joint-argmax.onnx'}})
@@ -67,12 +71,26 @@ try {
         const mel=logMelSpectrogram(pcm,Math.ceil(pcm.length/CHUNK_SAMPLES)*CHUNK_SAMPLES)
         const decodeMs=performance.now()-t
         const inference=performance.now()
-        const text=await client.transcribe(mel,101,progress=>console.log('ASR '+mode+' chunk '+progress.chunk+'/'+progress.totalChunks))
+        const text=await client.transcribe(mel,languageId,progress=>console.log('ASR '+mode+' chunk '+progress.chunk+'/'+progress.totalChunks))
         results.push({mode,samples:pcm.length,decodeAndMelMs:decodeMs,inferenceMs:performance.now()-inference,text})
       }
-      return {backend,loadMs,results}
+      if(includeStreaming){
+        const pcm=await decodeAudioFile(file,{moduleBytes:new Uint8Array(wasm)})
+        const inference=performance.now()
+        client.startStream(languageId)
+        let progress
+        let chunks=0
+        for(let i=0;i<pcm.length;i+=320){
+          progress=await client.pushAudio(pcm.subarray(i,i+320))
+          if(progress.chunks){chunks+=progress.chunks;console.log('ASR stream chunks '+chunks)}
+        }
+        progress=await client.pushAudio(new Float32Array(),true)
+        chunks+=progress.chunks
+        results.push({mode:'stream',samples:pcm.length,chunks,inferenceMs:performance.now()-inference,text:progress.text})
+      }
+      return {backend,languageId,loadMs,results}
     } finally {await client.dispose()}
-  },{wasm,audio,backend,origin,fileName:audioPath.split('/').pop()})
+  },{wasm,audio,backend,origin,fileName:audioPath.split('/').pop(),languageId,includeStreaming})
   console.log(JSON.stringify(result,null,2))
   assert.deepEqual(errors,[])
   assert.deepEqual(external,[])
@@ -87,7 +105,7 @@ try {
     }
     return row[b.length]/a.length
   }
-  const parity=result.results[0].text===result.results[1].text
+  const parity=result.results.every(r=>r.text===result.results[0].text)
   const accuracy=result.results.map(r=>({mode:r.mode,wer:wordErrorRate(expectedText,r.text)}))
   console.log(JSON.stringify({expectedText,parity,accuracy}))
   assert.ok(result.results.every(r=>r.text.trim()),'empty transcript')

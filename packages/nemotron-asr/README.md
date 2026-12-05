@@ -48,7 +48,10 @@ encoder, decoder, tokenizer and `.data` files load only after `client.load()`;
 `assets.modelRoot` lets a consumer use a local/cached source instead.
 
 `client.startStream(langId)` then `client.pushAudio(mono16kSamples)` supports
-worker-side streaming. `pushAudio` copies caller-owned PCM before using a
+worker-side streaming. The centered STFT waits for 40 additional source
+samples (2.5 ms at 16 kHz) before emitting a non-final chunk; a flush
+pads the final window with silence. Capture block cadence may add latency.
+`pushAudio` copies caller-owned PCM before using a
 transferable; a consumer can reuse its AudioWorklet buffers safely.
 The client owns its worker. Microphone or tab permission, capture/worklets,
 source timestamps, episode/commentary policy and playback are **app concerns**.
@@ -111,3 +114,17 @@ half LSB (1.53e-5). Invalid bytes, sample budget, abort, retry and
 caller ownership passed with no external HTTP requests. Real model inference was subsequently tested; see
 `docs/verification/2026-12-04-portable-audio-asr.md` for transcript
 parity and the separate failed recognition-quality gate.
+
+## Real-speech and streaming verification
+
+On the public LibriSpeech dummy validation row 1 (4.815 seconds,
+16 kHz FLAC), explicit English prompt 0, Chromium WASM inference
+produced exactly the same transcript through Web Audio, portable
+Symphonia, and streaming 320-sample pushes plus final flush (nine
+model chunks). Raw WER was 10%, solely Mr./Mister normalization.
+The independent Torch/Slaney raw log-mel comparison passed, and
+regression tests protect against zero-padding the last centered
+window before real future samples arrive. This does not qualify
+automatic language detection, physical microphones, WebGPU,
+long sessions, or general speech accuracy. See
+`docs/verification/2026-12-04-nemotron-real-speech-streaming.md`.

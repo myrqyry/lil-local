@@ -4,7 +4,7 @@
  */
 import * as ort from "onnxruntime-web/webgpu";
 import { MODEL_ROOT, type NemotronAssets } from "./model";
-import { CHUNK_FRAMES, CHUNK_SAMPLES, HOP_LENGTH, LOG_ZERO_GUARD, logMelSpectrogram, N_FFT, N_MELS, type MelSpectrogram } from "./audio";
+import { CHUNK_FRAMES, CHUNK_SAMPLES, HOP_LENGTH, LOG_ZERO_GUARD, logMelSpectrogram, N_FFT, N_MELS, WIN_LENGTH, type MelSpectrogram } from "./audio";
 
 const PRE_ENCODE_CACHE = 9;
 const HIDDEN_SIZE = 1024;
@@ -15,6 +15,10 @@ const DECODER_LAYERS = 2;
 const DECODER_HIDDEN = 640;
 const BLANK_ID = 13_087;
 const MAX_SYMBOLS_PER_STEP = 10;
+// A centered Hann frame extends WIN_LENGTH/2 samples beyond its center.
+// The last frame of a chunk is centered one hop before the next chunk.
+// Wait for the remaining real samples unless the caller explicitly flushes.
+const STFT_LOOKAHEAD_SAMPLES = Math.max(0, WIN_LENGTH / 2 - HOP_LENGTH);
 
 export interface ChunkProgress {
   chunk: number;
@@ -123,9 +127,9 @@ export class NemotronBrowserASR {
     if (!this.sessions) throw new Error("Model is not loaded");
     this.streamAudio = append(this.streamAudio, samples);
     const pendingSamples = this.streamAudio.length - this.streamProcessedSamples;
-    const chunksToRun = flush
+    const chunksToRun = Math.max(0, flush
       ? Math.ceil(pendingSamples / CHUNK_SAMPLES)
-      : Math.floor(pendingSamples / CHUNK_SAMPLES);
+      : Math.floor((pendingSamples - STFT_LOOKAHEAD_SAMPLES) / CHUNK_SAMPLES));
     if (chunksToRun === 0) {
       return { chunks: 0, text: this.transcriptText, elapsedMs: 0 };
     }
