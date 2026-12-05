@@ -15,6 +15,10 @@
 
 # Active Work
 
+## 2026-12-05 — Nemotron physical WebGPU and disposal correction
+- Chromium 158 on yuzu-mint exposes NVIDIA RTX 2070 SUPER (Turing, device 0x1e84, non-fallback); explicit WebGPU on pinned INT4 model, localhost-only fixture. Two real GPU runs reproduced a null function error. Phase logging proved all file/stream inference and final flush completed, failure occurred during model disposal. GPU adapter was unavailable on two intervening startup attempts; no fallback used, no system settings changed.
+- RED lifecycle regression reproduced retained tensor disposal after owner release. Fixed tensor-before-session order, release in finally. GREEN 15 focused tests, typecheck, actual hardware smoke exit 0 including cleanup, full pnpm verify exit 0 (packed consumer and production build). All three 77,040-sample paths exactly matched CPU transcript (10% WER, Mr./Mister). Stream 9 chunks, 927.7ms vs prior WASM 18,407.1ms (19.8x observed, not controlled), file GPU inference 1,179.6/916.7ms. GPU model load 3,194.7ms. No remote inference, default backend unchanged. See docs/verification/2026-12-05-nemotron-webgpu.md. Physical microphone and sustained streaming remain unqualified.
+
 ## 2026-12-04 — Nemotron prompt isolation
 - Streaming correction committed `ce1f6e6` after full pnpm verify exit 0. Completed crossed two-recording/two-prompt test with same corrected decoder and pinned local WASM model. LibriSpeech raw WER 1/10 for auto and English (exact same transcript); original eSpeak WAV WER 4/11 for auto and English (different errors, both quality-gate failures). Both decoder paths matched exactly in each condition. No evidence for changing default language prompt; synthetic failure remains documented. No new runtime code changes. Broader real-speech corpus, actual microphone and WebGPU remain unqualified.
 

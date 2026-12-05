@@ -128,3 +128,13 @@ window before real future samples arrive. This does not qualify
 automatic language detection, physical microphones, WebGPU,
 long sessions, or general speech accuracy. See
 `docs/verification/2026-12-04-nemotron-real-speech-streaming.md`.
+
+### Hardware WebGPU acceptance
+
+The local RTX 2070 SUPER passed explicit WebGPU file and streamed
+inference with transcript parity against the prior WASM reference.
+A GPU tensor lifetime correction disposes retained tensors before
+their owner sessions; actual GPU cleanup passed. See
+`docs/verification/2026-12-05-nemotron-webgpu.md`. Hardware adapter
+availability can vary by browser launch; no software fallback is
+counted as WebGPU acceptance.

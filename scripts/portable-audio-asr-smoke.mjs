@@ -46,7 +46,10 @@ let browser
 try {
   await server.listen()
   const origin='http://127.0.0.1:'+server.httpServer.address().port
-  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined})
+  browser=await chromium.launch({
+    headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,
+    args:backend==='webgpu'?['--enable-unsafe-webgpu','--enable-features=Vulkan','--use-angle=vulkan','--enable-webgpu-developer-features']:[],
+  })
   const page=await browser.newPage()
   const errors=[], external=[]
   page.on('pageerror',e=>errors.push(String(e)))
@@ -56,6 +59,17 @@ try {
     external.push(route.request().url());return route.abort()
   })
   await page.goto(origin+'/portable-asr-test')
+  const adapterInfo=backend==='webgpu'?await page.evaluate(async()=>{
+    const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
+    if(!adapter)throw new Error('WebGPU adapter unavailable')
+    const {vendor,architecture,device,description,isFallbackAdapter}=adapter.info
+    if(!vendor||vendor==='google'||isFallbackAdapter||/swiftshader|llvmpipe|software/i.test(architecture+' '+description))
+      throw new Error('Hardware WebGPU adapter not verified')
+    const gpu=await adapter.requestDevice()
+    gpu.destroy()
+    return {vendor,architecture,device,description,isFallbackAdapter}
+  }):null
+  console.log('ADAPTER',JSON.stringify(adapterInfo))
   const result=await page.evaluate(async({wasm,audio,backend,origin,fileName,languageId,includeStreaming})=>{
     const {NemotronClient,decodeAudioFile,logMelSpectrogram,CHUNK_SAMPLES}=await import('/packages/nemotron-asr/src/index.ts')
     const file=new File([new Uint8Array(audio)],fileName)
@@ -84,14 +98,21 @@ try {
           progress=await client.pushAudio(pcm.subarray(i,i+320))
           if(progress.chunks){chunks+=progress.chunks;console.log('ASR stream chunks '+chunks)}
         }
+        console.log('ASR flushing stream')
         progress=await client.pushAudio(new Float32Array(),true)
+        console.log('ASR stream flush complete')
         chunks+=progress.chunks
         results.push({mode:'stream',samples:pcm.length,chunks,inferenceMs:performance.now()-inference,text:progress.text})
       }
+      console.log('ASR completed '+JSON.stringify(results))
       return {backend,languageId,loadMs,results}
-    } finally {await client.dispose()}
+    } finally {
+      console.log('ASR disposing model')
+      await client.dispose()
+      console.log('ASR disposal complete')
+    }
   },{wasm,audio,backend,origin,fileName:audioPath.split('/').pop(),languageId,includeStreaming})
-  console.log(JSON.stringify(result,null,2))
+  console.log(JSON.stringify({...result,adapterInfo},null,2))
   assert.deepEqual(errors,[])
   assert.deepEqual(external,[])
   function words(text) { return text.toLowerCase().replace(/[^a-z0-9 ]/g,'').trim().split(/ +/).filter(Boolean) }

@@ -210,8 +210,14 @@ export class NemotronBrowserASR {
   async dispose(): Promise<void> {
     const sessions = this.sessions;
     this.sessions = null;
-    if (sessions) await Promise.all([sessions.encoder.release(), sessions.decoder.release(), sessions.joint.release()]);
-    dispose(this.cacheChannel, this.cacheTime, this.cacheLength, this.hidden, this.cell);
+    if (!sessions) return;
+    // Device-backed cache tensors still need their owning ORT sessions.
+    // Destroy them before releasing the sessions and their GPU allocator.
+    try {
+      dispose(this.cacheChannel, this.cacheTime, this.cacheLength, this.hidden, this.cell);
+    } finally {
+      await Promise.all([sessions.encoder.release(), sessions.decoder.release(), sessions.joint.release()]);
+    }
   }
 
   private reset(): void {
