@@ -82,3 +82,26 @@ pnpm --filter @lil-local/nemotron-asr test
 
 The numerical script requires existing Torch, Transformers,
 NumPy and SoundFile dependencies; no model download.
+
+## Controlled language-prompt follow-up
+
+Completed the full workspace gate (exit 0, including packed consumer
+and production build) and committed the streaming fix as ce1f6e6.
+Ran both remaining cells of the two-recording/two-prompt comparison,
+using the same source files, corrected decoder, pinned model and
+local WASM worker. Both decoders agreed exactly in every cell.
+
+| Recording | Auto (101) | English (0) |
+|---|---:|---:|
+| LibriSpeech row 1 | 1/10 WER | 1/10 WER |
+| eSpeak original WAV | 4/11 WER | 4/11 WER |
+
+Real-speech auto returned the identical prior English transcript,
+passed the 25% gate (exit 0). Synthetic explicit English returned
+"Lind Rochal speech recognition test is running in this rowser"
+on both decoders; same raw WER as auto, quality gate failed (exit 2).
+These observations do not support changing the default language
+prompt to fix the synthetic failure. The recording/reference
+difference remains the stronger explanation in this narrow comparison;
+this is not proof of the model's general synthetic-speech weakness.
+No code or default settings changed in this follow-up.

@@ -15,6 +15,9 @@
 
 # Active Work
 
+## 2026-12-04 — Nemotron prompt isolation
+- Streaming correction committed `ce1f6e6` after full pnpm verify exit 0. Completed crossed two-recording/two-prompt test with same corrected decoder and pinned local WASM model. LibriSpeech raw WER 1/10 for auto and English (exact same transcript); original eSpeak WAV WER 4/11 for auto and English (different errors, both quality-gate failures). Both decoder paths matched exactly in each condition. No evidence for changing default language prompt; synthetic failure remains documented. No new runtime code changes. Broader real-speech corpus, actual microphone and WebGPU remain unqualified.
+
 ## 2026-12-04 — Real Nemotron speech and streaming boundary correction
 - Compared pinned People-11 upstream audio and model-driver sources; core math/RNNT logic matches. NVIDIA processor settings confirm 16k, 512 FFT, 400 symmetric Hann, 160 hop, 128 Slaney bands, preemphasis .97, English prompt 0/auto 101. Independent Torch raw feature parity on public LibriSpeech dummy validation row 1: 128 x 482, RMS 1.4675e-5, max 7.2002e-4 (before official attention masking).
 - Real 4.815s FLAC, reference "NOR IS MISTER QUILTER'S MANNER LESS INTERESTING THAN HIS MATTER": both file decoders and 320-sample streamed PCM + flush gave identical "Nor is Mr.  Quilter's manner less interesting than his matter", 9 chunks, raw WER 1/10, passed <=25% gate; isolated abbreviation. No remote inference, all localhost, explicit WASM/English; one recording not a benchmark. Earlier eSpeak/auto quality failures retained, input and prompt confounded.
