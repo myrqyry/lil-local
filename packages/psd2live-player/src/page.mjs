@@ -4,13 +4,15 @@ const stage=$('stage'),status=$('status'),motion=$('motion'),expression=$('expre
 const controls=$('controls'),input=$('model'),close=$('close'),show=$('show')
 const params=new URLSearchParams(location.search)
 const embedded=params.get('embed')==='1' && window.parent!==window
+const performanceMode=embedded&&params.get('performance')==='1'
+let lastExpression=null
 const clean=params.get('clean')==='1'
 let player=null,abort=null,serial=0,retired=false
-const setStatus=text=>{status.textContent=text;stage.dataset.status=text}
+const setStatus=text=>{status.textContent=text;stage.dataset.status=text;if(embedded)window.parent.postMessage({type:'p2l:status',text},location.origin)}
 function choices(select,values){select.replaceChildren(new Option('None',''));for(const item of values)select.add(new Option(item.name,item.id))}
 function retire(){
   serial++;abort?.abort();abort=null
-  player?.dispose();player=null
+  player?.dispose();player=null;lastExpression=null
   stage.replaceChildren()
   choices(motion,[]);choices(expression,[]);mouth.value='0'
   motion.disabled=expression.disabled=mouth.disabled=close.disabled=true
@@ -38,6 +40,7 @@ async function load(read){
     if(params.get('motion')){const clip=player.clips.find(x=>x.id===params.get('motion')||x.name===params.get('motion'));if(clip){motion.value=clip.id;player.play(clip.id)}}
     if(params.get('expression')){const expr=player.expressions.find(x=>x.id===params.get('expression')||x.name===params.get('expression'));if(expr){expression.value=expr.id;player.expression(expr.id)}}
     setStatus('Ready · '+player.clips.length+' motions · '+player.expressions.length+' expressions')
+    if(embedded)window.parent.postMessage({type:'p2l:loaded',expressions:player.expressions,clips:player.clips},location.origin)
   }catch(error){
     if(id===serial&&!retired){retire();setStatus(String(error))}
   }finally{if(id===serial){input.disabled=false;abort=null}}
@@ -57,9 +60,20 @@ if(clean){controls.hidden=true;show.hidden=true}
 if(embedded){
   input.hidden=true
   window.addEventListener('message',event=>{
-    if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='p2l:model')return
-    if(!(event.data.bytes instanceof ArrayBuffer))return
-    void load(async()=>new Uint8Array(event.data.bytes))
+    if(event.source!==window.parent||event.origin!==location.origin)return
+    if(event.data?.type==='p2l:model'&&event.data.bytes instanceof ArrayBuffer){
+      void load(async()=>new Uint8Array(event.data.bytes))
+    }else if(performanceMode&&player&&event.data?.type==='p2l:cue'){
+      const {mouth:level,expression:id}=event.data
+      player.mouth(typeof level==='number'?level:0)
+      if(id!==lastExpression){
+        lastExpression=typeof id==='string'?id:null
+        player.expression(lastExpression)
+      }
+    }else if(performanceMode&&player&&event.data?.type==='p2l:visibility'){
+      if(event.data.visible===true&&!document.hidden)player.resume()
+      else player.pause()
+    }
   })
   window.parent.postMessage({type:'p2l:ready'},location.origin)
 }else if(params.has('model')){

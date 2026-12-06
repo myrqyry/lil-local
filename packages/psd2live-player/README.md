@@ -41,3 +41,10 @@ Consumers: Forma Character Studio temporary preview; Overlay Kit's
 separate transparent browser source. The generated static manifest is
 identical for both. Neither consumer changes the active avatar or
 publishes any model. No CDN, arbitrary remote model URLs, or upload path.
+
+The same-origin embedded performance mode (`embed=1&performance=1&clean=1`)
+accepts bounded mouth levels and authored expression IDs from its parent.
+It reports the actual loaded inventory; the parent may pause offscreen
+presentation. No remote control or network channel is introduced.
+Verified in Forma's actual component harness with local stored rigs and
+synthetic speech/emotion cues.
