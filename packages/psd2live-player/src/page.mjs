@@ -5,14 +5,14 @@ const controls=$('controls'),input=$('model'),close=$('close'),show=$('show')
 const params=new URLSearchParams(location.search)
 const embedded=params.get('embed')==='1' && window.parent!==window
 const performanceMode=embedded&&params.get('performance')==='1'
-let lastExpression=null,lastMotion=null,lastMotionToken=null
+let lastExpression=null,lastMotion=null,lastMotionToken=null,lastRepeat=false,lastGesture=null,lastGestureWeight=0
 const clean=params.get('clean')==='1'
 let player=null,abort=null,serial=0,retired=false
 const setStatus=text=>{status.textContent=text;stage.dataset.status=text;if(embedded)window.parent.postMessage({type:'p2l:status',text},location.origin)}
 function choices(select,values){select.replaceChildren(new Option('None',''));for(const item of values)select.add(new Option(item.name,item.id))}
 function retire(){
   serial++;abort?.abort();abort=null
-  player?.dispose();player=null;lastExpression=null;lastMotion=null;lastMotionToken=null
+  player?.dispose();player=null;lastExpression=null;lastMotion=null;lastMotionToken=null;lastRepeat=false;lastGesture=null;lastGestureWeight=0
   stage.replaceChildren()
   choices(motion,[]);choices(expression,[]);mouth.value='0'
   motion.disabled=expression.disabled=mouth.disabled=close.disabled=true
@@ -65,14 +65,21 @@ if(embedded){
       void load(async()=>new Uint8Array(event.data.bytes))
     }else if(performanceMode&&player&&event.data?.type==='p2l:cue'){
       const {mouth:level,expression:id}=event.data
-      player.mouth(typeof level==='number'?level:0)
+      if(typeof event.data.speechActive==='boolean')player.speech(event.data.speechActive,typeof level==='number'?level:0)
+      else player.mouth(typeof level==='number'?level:0)
       player.articulation(typeof event.data.vowel==='string'?event.data.vowel:null, typeof event.data.vowelWeight==='number'?event.data.vowelWeight:0)
       if(Object.hasOwn(event.data,'motion')){
         const clip=typeof event.data.motion==='string'&&player.clips.some(c=>c.id===event.data.motion)?event.data.motion:null
         const token=Number.isSafeInteger(event.data.motionToken)?event.data.motionToken:null
-        if(clip!==lastMotion||token!==lastMotionToken){
-          lastMotion=clip;lastMotionToken=token;player.play(clip)
+        const repeat=event.data.repeatMotion===true
+        if(clip!==lastMotion||token!==lastMotionToken||repeat!==lastRepeat){
+          lastMotion=clip;lastMotionToken=token;lastRepeat=repeat;player.play(clip,repeat)
         }
+      }
+      if(Object.hasOwn(event.data,'gesture')){
+        const id=typeof event.data.gesture==='string'?event.data.gesture:null
+        const weight=typeof event.data.gestureWeight==='number'&&Number.isFinite(event.data.gestureWeight)?Math.max(0,Math.min(1,event.data.gestureWeight)):0
+        if(id!==lastGesture||weight!==lastGestureWeight){lastGesture=id;lastGestureWeight=weight;player.gesture(id,weight)}
       }
       if(Array.isArray(event.data.gaze)&&event.data.gaze.length===2)
         player.look(...event.data.gaze.map(n=>typeof n==='number'&&Number.isFinite(n)?Math.max(-1,Math.min(1,n)):0))

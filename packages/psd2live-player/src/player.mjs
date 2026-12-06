@@ -22,6 +22,21 @@ export function vowelTargets(ranges,lips,shape,weight) {
     [p.min,p.max,p.default].every(Number.isFinite)&&p.min<=p.default&&p.default<=p.max)
     .map(p=>({id:p.id,value:p.default+(p.id===selected?normalizeLevel(weight)*(p.max-p.default):0)}))
 }
+export function speechTargets(ranges,lips,active,level) {
+  const ids=lips.length?lips:['ParamMouthOpenY']
+  return ranges.filter(p=>ids.includes(p.id)&&[p.min,p.max,p.default].every(Number.isFinite)&&p.min<=p.default&&p.default<=p.max)
+    .map(p=>({id:p.id,value:p.default+(active?normalizeLevel(level)*(p.max-p.default):0),weight:active?1:0}))
+}
+function describeClipInfo(rt,rig,clips){
+  const out=rt.p2l_alloc(12)
+  try{
+    return clips.map((clip,i)=>{
+      if(!rt.p2l_clip_info(rig,i,out,0,out+4,0,0))return clip
+      const duration=new Float32Array(rt.memory.buffer,out,1)[0]
+      return {...clip,duration:Number.isFinite(duration)&&duration>0?duration:0,looping:new Uint8Array(rt.memory.buffer,out+4,1)[0]!==0}
+    })
+  }finally{rt.p2l_dealloc(out,12)}
+}
 function lipRoles(rt,rig,ids) {
   const name=new TextEncoder().encode('LipSync\0'),at=rt.p2l_alloc(name.length)
   try {
@@ -71,16 +86,26 @@ export async function openPlayer(canvas, bytes, { signal } = {}) {
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
     if (!player.width || !player.height || !Number.isFinite(player.width + player.height)) throw new Error('Invalid character canvas')
     const describe = (ids, label) => ids.map((id,i) => ({id, name:player.string(label(player.rig,i)) || id}))
-    const clips = describe(player.clips, rt.p2l_clip_name)
+    const clips = describeClipInfo(rt,player.rig,describe(player.clips, rt.p2l_clip_name))
     const expressions = describe(player.expressions, rt.p2l_expression_name)
     const ranges=player.parameterRanges()
     const lips=lipRoles(rt,player.rig,player.parameters)
     const indices=new Map(player.parameters.map((id,i)=>[id,i]))
+    const lipRanges=ranges.filter(p=>(lips.length?lips:['ParamMouthOpenY']).includes(p.id))
+    let repeatedClip=null,gestureClip=null
+    const gestureState=rt.p2l_alloc(4)
     let disposed = false, running = false, raf = 0, last = 0, hostVisible=true
     const pause = () => { running=false; cancelAnimationFrame(raf); raf=0; last=0 }
     const draw = now => {
       if (!running || disposed) return
       try {
+        if(repeatedClip&&rt.p2l_clip_finished(player.rig))player.play(repeatedClip)
+        if(gestureClip!==null){
+          // A one-shot must release the layer rather than hold its final pose.
+          // Only layer 1 is reserved for host gestures.
+          const finished=rt.p2l_layer_state(player.rig,1,0,0,0,gestureState)&&new Uint8Array(rt.memory.buffer,gestureState,1)[0]!==0
+          if(finished){rt.p2l_play_layer(player.rig,1,-1,0);gestureClip=null}
+        }
         player.update(last ? Math.min(.1,(now-last)/1000) : 0)
         player.draw()
         if (rt.p2l_rig_failure(player.rig)) throw new Error('PSD2Live rig evaluation failed')
@@ -98,12 +123,35 @@ export async function openPlayer(canvas, bytes, { signal } = {}) {
       disposed=true;pause()
       document.removeEventListener('visibilitychange',onVisibility)
       canvas.removeEventListener('webglcontextlost',contextLost)
+      rt.p2l_dealloc(gestureState,4)
       player.dispose()
       player.gl.getExtension('WEBGL_lose_context')?.loseContext()
     }
     if(!document.hidden)resume()
     return { clips, expressions, pause:()=>{hostVisible=false;pause()}, resume, dispose,
-      play:id=>{if(!disposed)player.play(id && clips.some(x=>x.id===id)?id:null)},
+      play:(id,repeat=false)=>{
+        if(disposed)return
+        const clip=clips.find(x=>x.id===id)
+        repeatedClip=repeat&&clip&&!clip.looping&&clip.duration>=.25?clip.id:null
+        player.play(clip?.id??null)
+      },
+      gesture:(id,weight)=>{
+        if(disposed)return
+        const clip=clips.find(x=>x.id===id&&!x.looping&&x.duration>0&&x.duration<=8)
+        const strength=normalizeLevel(weight)
+        if(!clip||!strength){rt.p2l_play_layer(player.rig,1,-1,0);gestureClip=null;return}
+        rt.p2l_set_layer_weight(player.rig,1,strength)
+        if(rt.p2l_play_layer(player.rig,1,player.clips.indexOf(clip.id),1))gestureClip=clip.id
+      },
+      speech:(active,level)=>{
+        if(disposed)return
+        // Disable the upstream max-composed lip behaviour. Clip and expression
+        // values now yield to the host only while speech owns the aperture.
+        rt.p2l_behaviors(player.rig,7)
+        if(!lipRanges.length)return
+        for(const {id,value,weight} of speechTargets(lipRanges,lips,active===true,level))
+          rt.p2l_set_parameter_override(player.rig,indices.get(id),value,weight)
+      },
       expression:id=>{if(!disposed)player.expression(id && expressions.some(x=>x.id===id)?id:null)},
       mouth:value=>{if(!disposed)player.lipSync(normalizeLevel(value))},
       articulation:(shape,weight)=>{

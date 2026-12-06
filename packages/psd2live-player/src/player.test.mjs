@@ -24,3 +24,12 @@ it('maps only available non-LipSync vowel ranges and resets unused shapes', asyn
   assert.deepEqual(vowelTargets(ranges,['ParamI'],'aa',.5),[{id:'ParamA',value:1.1},{id:'ParamE',value:0}])
   assert.deepEqual(vowelTargets(ranges,['ParamI'],'neutral',1),[{id:'ParamA',value:.2},{id:'ParamE',value:0}])
 })
+
+it('speech aperture targets declared lip roles and releases ownership on stop',async()=>{
+ const {speechTargets}=await import('./player.mjs')
+ const ranges=[{id:'CustomLip',min:-1,max:3,default:1},{id:'ParamMouthOpenY',min:0,max:1,default:0}]
+ assert.deepEqual(speechTargets(ranges,['CustomLip'],true,.5),[{id:'CustomLip',value:2,weight:1}])
+ assert.deepEqual(speechTargets(ranges,['CustomLip'],true,0),[{id:'CustomLip',value:1,weight:1}])
+ assert.deepEqual(speechTargets(ranges,['CustomLip'],false,1),[{id:'CustomLip',value:1,weight:0}])
+ assert.deepEqual(speechTargets(ranges,[],true,.5),[{id:'ParamMouthOpenY',value:.5,weight:1}])
+})

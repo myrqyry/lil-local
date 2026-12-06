@@ -63,3 +63,13 @@ the clip), a safe integer motionToken to retrigger a one-shot, and a
 bounded two-axis gaze target. Repeated audio cues do not restart the
 motion. Existing aperture, vowel and expression cues are preserved.
 No chat transport or application-specific behavior is in this player.
+
+Performance hosts may supply speechActive to take ownership of the
+declared LipSync roles during an utterance (conventional mouth ID
+fallback), releasing the override on stop. Unlike the manual mouth
+control, this does not use the upstream max-composed lip behavior.
+repeatMotion repeats an eligible finished one-shot without restarting
+on ordinary acoustic cues. gesture/gestureWeight select a finite
+nonlooping authored clip (up to 8 seconds) on dedicated layer 1,
+independent of layer 0. The layer is stopped when its one-shot finishes.
+Clip inventory now includes real duration and looping metadata.
