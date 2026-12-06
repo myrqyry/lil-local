@@ -1,4 +1,6 @@
 <!-- meristem-template:v1 -->
+## 2026-12-05 — Unlimited-SVG native candidate
+- Pinned Q4_K_M/BF16 and corrected Limn CUDA Turing runtime downloaded and SHA-256 verified. Actual local native `/completion` on RTX 2070 SUPER produced valid editable SVG for two synthetic fixtures (4.32/4.76 s, 41.69/33.52 dB PSNR); server stopped and port closed. [Receipt](docs/verification/2026-12-05-unlimited-svg-native.md). Browser ONNX candidate metadata pinned only. Next: real browser qualification, deterministic comparison, shared safe SVG output contract; no adapter, consumer integration, model bundling or push.
 ## 2026-12-03 — Native Gaussian codec comparison
 - SPZ v3/v4 built and tested against the same SHARP fixture via common native harness. All five codec modes reproduced sizes and error budgets from clean builds. SPZ v4 468,856 bytes, ~23.8/5.8 ms encode/decode; L-GSC retains better scale/position precision. [Comparison receipt](docs/verification/2026-12-03-spz-native-comparison.md).
 - Next: codec-independent metadata/conventions, explicit bounded decode, real rendered fixture, browser worker/WASM qualification. Candidate results only; no runtime default or dependency.
