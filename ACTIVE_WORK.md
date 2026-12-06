@@ -1,4 +1,6 @@
 <!-- meristem-template:v1 -->
+## 2026-12-05 — Unlimited-SVG WebGPU blocker and deterministic baseline
+- Pinned WebGPU assets acquired and verified. ORT 1.31.1 actual encoder twice failed with GPU OOM at Softmax on RTX 2070 SUPER, older ORT emitted invalid zero embeddings and MatMulNBits prefill failure. Opt-in encoder-only repro added (exit 1 expected on tested setup; not a CI gate). VTracer 0.6.11 on same fixtures: 0.263/0.319 s, PSNR 43.71/41.94 dB vs neural 4.32/4.76 s, 41.69/33.52 dB; neural files 26x/50x smaller. [Receipt](docs/verification/2026-12-05-unlimited-svg-webgpu.md). No browser adapter or fallback enabled; next native consumer contract and smaller attention/export investigation, robust SVG validation and corpus comparison.
 ## 2026-12-05 — Unlimited-SVG native candidate
 - Pinned Q4_K_M/BF16 and corrected Limn CUDA Turing runtime downloaded and SHA-256 verified. Actual local native `/completion` on RTX 2070 SUPER produced valid editable SVG for two synthetic fixtures (4.32/4.76 s, 41.69/33.52 dB PSNR); server stopped and port closed. [Receipt](docs/verification/2026-12-05-unlimited-svg-native.md). Browser ONNX candidate metadata pinned only. Next: real browser qualification, deterministic comparison, shared safe SVG output contract; no adapter, consumer integration, model bundling or push.
 ## 2026-12-03 — Native Gaussian codec comparison
