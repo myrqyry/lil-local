@@ -57,3 +57,9 @@ This is an acoustic estimate, not phoneme alignment. A rig can have
 a declared but unbound parameter; visible deformation requires separate
 native raster evidence. Host offscreen pause survives document
 visibility changes.
+
+Performance cues also accept an optional authored motion ID (null stops
+the clip), a safe integer motionToken to retrigger a one-shot, and a
+bounded two-axis gaze target. Repeated audio cues do not restart the
+motion. Existing aperture, vowel and expression cues are preserved.
+No chat transport or application-specific behavior is in this player.
