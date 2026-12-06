@@ -48,3 +48,12 @@ It reports the actual loaded inventory; the parent may pause offscreen
 presentation. No remote control or network channel is introduced.
 Verified in Forma's actual component harness with local stored rigs and
 synthetic speech/emotion cues.
+
+Embedded performance cues may also include the acoustic vowel ID
+(aa/ih/ou/ee/oh) and normalized weight. Actual authored A/I/U/E/O
+ranges are resolved at load; declared LipSync role ownership is
+preserved. The host override is relinquished when the cue ends.
+This is an acoustic estimate, not phoneme alignment. A rig can have
+a declared but unbound parameter; visible deformation requires separate
+native raster evidence. Host offscreen pause survives document
+visibility changes.

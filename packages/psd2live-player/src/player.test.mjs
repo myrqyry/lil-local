@@ -17,3 +17,10 @@ describe('portable player input boundary', () => {
     assert.equal(normalizeLevel(-1), 0)
   })
 })
+
+it('maps only available non-LipSync vowel ranges and resets unused shapes', async()=>{
+  const {vowelTargets}=await import('./player.mjs')
+  const ranges=[{id:'ParamA',min:0,max:2,default:.2},{id:'ParamE',min:0,max:1,default:0},{id:'ParamI',min:0,max:1,default:0},{id:'ParamAngleX',min:-30,max:30,default:0}]
+  assert.deepEqual(vowelTargets(ranges,['ParamI'],'aa',.5),[{id:'ParamA',value:1.1},{id:'ParamE',value:0}])
+  assert.deepEqual(vowelTargets(ranges,['ParamI'],'neutral',1),[{id:'ParamA',value:.2},{id:'ParamE',value:0}])
+})

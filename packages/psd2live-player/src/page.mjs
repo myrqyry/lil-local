@@ -66,12 +66,13 @@ if(embedded){
     }else if(performanceMode&&player&&event.data?.type==='p2l:cue'){
       const {mouth:level,expression:id}=event.data
       player.mouth(typeof level==='number'?level:0)
+      player.articulation(typeof event.data.vowel==='string'?event.data.vowel:null, typeof event.data.vowelWeight==='number'?event.data.vowelWeight:0)
       if(id!==lastExpression){
         lastExpression=typeof id==='string'?id:null
         player.expression(lastExpression)
       }
     }else if(performanceMode&&player&&event.data?.type==='p2l:visibility'){
-      if(event.data.visible===true&&!document.hidden)player.resume()
+      if(event.data.visible===true)player.resume()
       else player.pause()
     }
   })

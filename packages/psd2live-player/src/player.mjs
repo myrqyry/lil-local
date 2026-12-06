@@ -15,6 +15,29 @@ export function modelLocation(value, base) {
   return url.href
 }
 export const normalizeLevel = value => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
+const vowelIds = {aa:'ParamA',ih:'ParamI',ou:'ParamU',ee:'ParamE',oh:'ParamO'}
+export function vowelTargets(ranges,lips,shape,weight) {
+  const selected=Object.hasOwn(vowelIds,shape)?vowelIds[shape]:null
+  return ranges.filter(p=>Object.values(vowelIds).includes(p.id)&&!lips.includes(p.id)&&
+    [p.min,p.max,p.default].every(Number.isFinite)&&p.min<=p.default&&p.default<=p.max)
+    .map(p=>({id:p.id,value:p.default+(p.id===selected?normalizeLevel(weight)*(p.max-p.default):0)}))
+}
+function lipRoles(rt,rig,ids) {
+  const name=new TextEncoder().encode('LipSync\0'),at=rt.p2l_alloc(name.length)
+  try {
+    new Uint8Array(rt.memory.buffer,at,name.length).set(name)
+    const count=rt.p2l_role_parameters(rig,at,0,0)
+    if(count>ids.length)throw new Error('Invalid LipSync role')
+    if(!count)return []
+    const out=rt.p2l_alloc(count*4)
+    try{
+      if(rt.p2l_role_parameters(rig,at,out,count)!==count)throw new Error('Invalid LipSync role')
+      const indices=Array.from(new Uint32Array(rt.memory.buffer,out,count))
+      if(indices.some(i=>i>=ids.length))throw new Error('Invalid LipSync index')
+      return indices.map(i=>ids[i])
+    }finally{rt.p2l_dealloc(out,count*4)}
+  }finally{rt.p2l_dealloc(at,name.length)}
+}
 export async function readModelResponse(response) {
   if (!response.ok || !response.body) throw new Error('Model could not be read')
   const reader = response.body.getReader()
@@ -50,7 +73,10 @@ export async function openPlayer(canvas, bytes, { signal } = {}) {
     const describe = (ids, label) => ids.map((id,i) => ({id, name:player.string(label(player.rig,i)) || id}))
     const clips = describe(player.clips, rt.p2l_clip_name)
     const expressions = describe(player.expressions, rt.p2l_expression_name)
-    let disposed = false, running = false, raf = 0, last = 0
+    const ranges=player.parameterRanges()
+    const lips=lipRoles(rt,player.rig,player.parameters)
+    const indices=new Map(player.parameters.map((id,i)=>[id,i]))
+    let disposed = false, running = false, raf = 0, last = 0, hostVisible=true
     const pause = () => { running=false; cancelAnimationFrame(raf); raf=0; last=0 }
     const draw = now => {
       if (!running || disposed) return
@@ -62,8 +88,8 @@ export async function openPlayer(canvas, bytes, { signal } = {}) {
         raf=requestAnimationFrame(draw)
       } catch (error) { pause(); canvas.dispatchEvent(new CustomEvent('p2l-error',{detail:String(error)})) }
     }
-    const resume = () => { if(!disposed && !running){running=true;raf=requestAnimationFrame(draw)} }
-    const onVisibility = () => document.hidden ? pause() : resume()
+    const resume = () => { hostVisible=true; if(!disposed && !running && !document.hidden){running=true;raf=requestAnimationFrame(draw)} }
+    const onVisibility = () => document.hidden ? pause() : hostVisible && resume()
     const contextLost = event => { event.preventDefault(); pause(); canvas.dispatchEvent(new CustomEvent('p2l-error',{detail:'WebGL context lost; reopen the model'})) }
     document.addEventListener('visibilitychange',onVisibility)
     canvas.addEventListener('webglcontextlost',contextLost)
@@ -76,10 +102,16 @@ export async function openPlayer(canvas, bytes, { signal } = {}) {
       player.gl.getExtension('WEBGL_lose_context')?.loseContext()
     }
     if(!document.hidden)resume()
-    return { clips, expressions, pause, resume, dispose,
+    return { clips, expressions, pause:()=>{hostVisible=false;pause()}, resume, dispose,
       play:id=>{if(!disposed)player.play(id && clips.some(x=>x.id===id)?id:null)},
       expression:id=>{if(!disposed)player.expression(id && expressions.some(x=>x.id===id)?id:null)},
       mouth:value=>{if(!disposed)player.lipSync(normalizeLevel(value))},
+      articulation:(shape,weight)=>{
+        if(disposed)return
+        const active=Object.hasOwn(vowelIds,shape)&&normalizeLevel(weight)>0
+        for(const {id,value} of vowelTargets(ranges,lips,shape,weight))
+          rt.p2l_set_parameter_override(player.rig,indices.get(id),value,active?1:0)
+      },
       look:(x,y)=>{if(!disposed)player.lookAt(normalizeLevel((x+1)/2)*2-1,normalizeLevel((y+1)/2)*2-1)},
     }
   } catch(error) {

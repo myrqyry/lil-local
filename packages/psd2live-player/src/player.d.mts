@@ -8,6 +8,7 @@ export interface PortablePlayer {
   clips:Choice[];expressions:Choice[]
   pause():void;resume():void;dispose():void
   play(id:string|null):void;expression(id:string|null):void
+  articulation(shape:string|null,weight:number):void
   mouth(value:number):void;look(x:number,y:number):void
 }
 export function openPlayer(canvas:HTMLCanvasElement,bytes:Uint8Array,options?:{signal?:AbortSignal}):Promise<PortablePlayer>
