@@ -33,9 +33,7 @@ observations with the normal idle behaviors enabled, not isolated
 parameter-level numerical parity tests. Chromium uses SwiftShader in
 this test; hardware performance and native OBS CEF remain unqualified.
 The dependency-free Node tests, package TypeScript check, and package
-tarball contents passed. The broader workspace Vitest runner was blocked
-by an existing missing fdir dependency; the full workspace compatibility
-and verification gates were not run.
+tarball contents passed. At this checkpoint, the broader workspace Vitest runner was blocked by an existing missing fdir dependency. The dependency links were subsequently repaired and the full workspace verification gate passed on December 7 (workspace typecheck, 814 tests and 25 packed consumer packages, among the full set of checks). This does not extend the player’s hardware or OBS CEF qualification.
 
 Consumers: Forma Character Studio temporary preview; Overlay Kit's
 separate transparent browser source. The generated static manifest is

@@ -71,9 +71,7 @@ integrity checking, or native cancellation beyond its implemented API.
   package in a separate consumer.
 - Actual Chromium was used to instantiate and dispose a real worker from the
   relocated package with no HTTP requests outside localhost.
-- **Not yet requalified:** a speech transcription using the full ONNX model
-  through the relocated worker, microphone recording after migration, other
-  platforms, and performance / memory in sustained sessions.
+- Subsequent full-model WASM/WebGPU and simulated-microphone qualification is documented below. Physical microphones, other platforms and sustained-session performance remain unqualified.
 
 ## Optional portable file decoding
 
