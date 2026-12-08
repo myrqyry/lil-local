@@ -43,12 +43,13 @@ async function responseStream(asset: ModelAsset, response: Response, options?: A
   })
 }
 
-export function createHttpAssetResolver(baseUrl: string): AssetResolver {
+/** Optional fetch transport is owned by the host; browsers do not expose arbitrary proxy sockets. */
+export function createHttpAssetResolver(baseUrl: string, transport?: typeof fetch): AssetResolver {
   return {
     async resolve(asset: ModelAsset, options?: AssetRequestOptions): Promise<ArrayBuffer> {
       const url = new URL(asset.path, baseUrl).href
       try {
-        const response = await fetch(url, { signal: options?.signal })
+        const response = await (transport ?? fetch)(url, { signal: options?.signal })
         const stream = await responseStream(asset, response, options)
         const reader = stream.getReader()
         const chunks: Uint8Array[] = []
@@ -75,7 +76,7 @@ export function createHttpAssetResolver(baseUrl: string): AssetResolver {
     async stream(asset: ModelAsset, options?: AssetRequestOptions): Promise<ReadableStream<Uint8Array>> {
       const url = new URL(asset.path, baseUrl).href
       try {
-        return await responseStream(asset, await fetch(url, { signal: options?.signal }), options)
+        return await responseStream(asset, await (transport ?? fetch)(url, { signal: options?.signal }), options)
       } catch (error) {
         if (error instanceof InferenceError) throw error
         throw requestError(asset, error, options?.signal)

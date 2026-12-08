@@ -55,3 +55,23 @@ describe('HTTP asset resolver', () => {
     vi.restoreAllMocks()
   })
 })
+
+describe('asset transport isolation', () => {
+  it('uses a caller-supplied transport for both buffered and streaming downloads', async () => {
+    const globalFetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected global fetch'))
+    const transport = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])))
+    try {
+      const resolver = createHttpAssetResolver('https://assets.test/', transport)
+      const asset = { id: 'model', path: 'model.bin' }
+      const signal = new AbortController().signal
+      expect(new Uint8Array(await resolver.resolve(asset, { signal }))).toEqual(new Uint8Array([1, 2, 3]))
+      const stream = await resolver.stream!(asset, { signal })
+      expect(new Uint8Array(await new Response(stream).arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]))
+      expect(transport).toHaveBeenCalledTimes(2)
+      expect(transport).toHaveBeenCalledWith('https://assets.test/model.bin', { signal })
+      expect(globalFetch).not.toHaveBeenCalled()
+    } finally {
+      globalFetch.mockRestore()
+    }
+  })
+})
