@@ -212,6 +212,10 @@ not silently added dependencies or models.
 See [browser inference substrates](docs/web-substrates.md) for implementation
 boundaries, evidence requirements, and further paths.
 
+### Portable character playback
+
+[PSD2Live player](packages/psd2live-player/README.md) provides local WebGL/WASM playback of trusted portable rigs, with same-origin embedded speech, vowel, expression, gaze and layered gesture cues. It is a reusable player for host applications, not a model download or character-generation feature in the playground. No character assets are bundled; hardware performance and native OBS CEF remain unqualified.
+
 ### Shared LiteRT runtime
 
 `@lil-local/runtime-litert` wraps `@litertjs/core` with the lifecycle and
@@ -341,6 +345,7 @@ in consuming applications rather than in the shared runtime packages.
 | `packages/retrieval-mediapipe` | `@lil-local/retrieval-mediapipe` | Optional MediaPipe shared universal embeddings and semantic retrieval |
 | `packages/audio8-tts` | `@lil-local/audio8-tts` | Pinned Audio8 Realistic Air asset/provenance profiles; not inference-ready |
 | `packages/phonon` | `@lil-local/phonon` | Browser-first ONNX Phonon TTS adapter synthesizing 24 kHz PCM |
+| `packages/psd2live-player` | `@lil-local/psd2live-player` | Local portable rig playback, static export and embedded performance cues |
 | `packages/nemotron-asr` | `@lil-local/nemotron-asr` | Shared Nemotron 3.5 ONNX browser ASR worker, audio features and public client |
 | `packages/privacy-filter` | `@lil-local/privacy-filter` | Opt-in browser-local PII detector (OpenAI Privacy Filter, ONNX) |
 | `packages/sharp-onnx` | `@lil-local/sharp-onnx` | Experimental browser-only ONNX/WebGPU SHARP 3D Gaussian splat adapter |
@@ -510,6 +515,8 @@ const model = await context.liteRt.loadModel('model.tflite')
 console.log(context.backend)
 console.log(context.liteRt.getModelInfo('model.tflite'))
 ```
+
+Hosts can optionally supply their own Fetch-compatible transport as the second argument to `createHttpAssetResolver(baseUrl, transport)`. Both buffered and streamed downloads use that transport and forward the request abort signal; omitting it preserves ordinary fetch. This does not expose arbitrary browser proxy sockets or bypass browser network policy.
 
 Model qualification can use the same runtime:
 
