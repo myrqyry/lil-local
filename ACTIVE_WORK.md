@@ -1,4 +1,9 @@
 <!-- meristem-template:v1 -->
+## 2026-12-07 — HTTP asset transport and full verification
+- Host-owned optional fetch transport for both buffered and streamed HTTP assets in `f91428e`; default browser fetch retained, no implicit remote proxy or inference fallback.
+- Reproduced Vitest startup failure: tinyglobby's installed fdir/picomatch symlinks pointed to 4.0.7 peer paths rather than the lockfile's 4.0.5 resolution. Restored both links to existing lockfile-matching packages, no dependency/lockfile changes, no reinstall. Project's own Vitest 5.1.0 now runs.
+- Full `pnpm verify` exited 0: workspace typecheck, 814 workspace tests, 3 WebGPU selection tests, 18 package boundary tests, 25 packed consumer packages (import/peers/typecheck/build), 15 conversion tests and 10 candidates/2 recipes, 73 runtime qualification contract tests, all builds. Build emitted chunk size and ineffective dynamic import warnings. No live SOCKS/HTTPS proxy or new real-model browser inference qualified. No push.
+
 ## 2026-12-05 — Unlimited-SVG WebGPU blocker and deterministic baseline
 - Pinned WebGPU assets acquired and verified. ORT 1.31.1 actual encoder twice failed with GPU OOM at Softmax on RTX 2070 SUPER, older ORT emitted invalid zero embeddings and MatMulNBits prefill failure. Opt-in encoder-only repro added (exit 1 expected on tested setup; not a CI gate). VTracer 0.6.11 on same fixtures: 0.263/0.319 s, PSNR 43.71/41.94 dB vs neural 4.32/4.76 s, 41.69/33.52 dB; neural files 26x/50x smaller. [Receipt](docs/verification/2026-12-05-unlimited-svg-webgpu.md). No browser adapter or fallback enabled; next native consumer contract and smaller attention/export investigation, robust SVG validation and corpus comparison.
 ## 2026-12-05 — Unlimited-SVG native candidate
