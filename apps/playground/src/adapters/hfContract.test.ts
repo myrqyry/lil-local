@@ -23,7 +23,7 @@ describe('Hugging Face model contracts', () => {
       createTensor: (data: Float32Array | Int32Array, shape: number[]) => ({ data, shape }),
     } as unknown as InferenceContext
 
-    await crepeAdapter.run?.({ audio: new Float32Array(1024) }, ctx)
+    await crepeAdapter.run?.({ audio: Float32Array.from({ length: 160 }, (_, i) => Math.sin(i / 4)) }, ctx)
 
     expect(predict).toHaveBeenCalledTimes(1)
     const inputs = predict.mock.calls[0][1]

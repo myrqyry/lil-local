@@ -45,3 +45,18 @@ Do not silently replace the full model with -web or -gpu variants.
 Do not ask the user to re-prove an already established capability.
 
 **Validation status:** tested.
+
+## 2026-12-08 — Pitch receptive fields are not the analysis clock
+
+**Signal / failure:** CREPE used disjoint 64 ms windows and silently stopped
+after 256 frames, conflating the input receptive field and inference hop.
+**Mechanism:** Separate the 1024-sample frame size from the 160-sample
+advance; timestamp by actual sample index; pad edges; represent unvoiced
+pitch explicitly and delete transient tensors after every prediction.
+**Scope:** Local offline CREPE pitch analysis; related overlapping audio
+models need their own measured geometry and clock.
+**Evidence:** docs/verification/2026-12-08-crepe-pitch-contour.md;
+six adapter regression cases, real Chromium WASM tone/CSV and pnpm verify.
+**Recommended behavior:** Do not infer live latency from analysis hop or
+silently truncate long clips. Treat missing/low-confidence pitch as null.
+**Validation status:** tested on the specified WASM model/fixture.

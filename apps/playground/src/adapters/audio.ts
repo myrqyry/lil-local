@@ -281,21 +281,37 @@ const CREPE_PATH = 'https://huggingface.co/litert-community/CREPE-pitch-LiteRT/r
 const CREPE_FRAME = 1024
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
-// torchcrepe weighted_argmax decode: peak bin ± 4, activation-weighted average.
-function decodePitch(activation: Float32Array): { hz: number; midi: number; confidence: number } {
+const CREPE_RATE = 16000
+const CREPE_HOP = 160
+const CREPE_MAX_SECONDS = 60
+const CREPE_MIN_CONFIDENCE = 0.5
+
+// CREPE weighted argmax: peak bin ±4; unvoiced frames retain confidence,
+// but never fabricate a pitch from zero activation or low confidence.
+function decodePitch(activation: Float32Array): { hz: number | null; confidence: number } {
+  if (activation.length !== 360) throw new Error('CREPE requires 360 pitch activations')
   let peak = 0
-  let best = -Infinity
   for (let i = 0; i < activation.length; i++) {
-    if (activation[i] > best) { best = activation[i]; peak = i }
+    const value = activation[i]
+    if (!Number.isFinite(value) || value < 0 || value > 1) throw new Error('Invalid CREPE activation')
+    if (value > activation[peak]) peak = i
   }
-  const start = Math.max(0, peak - 4)
-  const end = Math.min(activation.length, peak + 5)
+  const confidence = activation[peak]
+  if (confidence <= CREPE_MIN_CONFIDENCE) return { hz: null, confidence }
   let weight = 0
   let weighted = 0
-  for (let i = start; i < end; i++) { weight += activation[i]; weighted += activation[i] * i }
-  const cents = 20 * (weighted / weight) + 1997.3794084376191
-  const hz = 10 * 2 ** (cents / 1200)
-  return { hz, midi: 69 + 12 * Math.log2(hz / 440), confidence: activation[peak] }
+  for (let i = Math.max(0, peak - 4); i < Math.min(360, peak + 5); i++) {
+    weight += activation[i]
+    weighted += activation[i] * i
+  }
+  const cents = 20 * weighted / weight + 1997.3794084376191
+  return { hz: 10 * 2 ** (cents / 1200), confidence }
+}
+
+export interface PitchContourPoint {
+  time: number
+  hz: number | null
+  confidence: number
 }
 
 function formatPitch(hz: number, midi: number): string {
@@ -315,13 +331,14 @@ export const crepeAdapter: ModelAdapter = {
     name: 'audio',
     dtype: 'float32',
     shape: [1, CREPE_FRAME],
-    description: 'Mono PCM at 16 kHz in [-1, 1]; split into 1024-sample frames',
+    description: 'Mono PCM at 16 kHz; centered 64 ms windows every 10 ms (up to 60 seconds)',
+    constraints: { sampleRate: CREPE_RATE },
   }],
   outputSpecs: [{
     name: 'pitch',
     dtype: 'string',
     shape: [],
-    description: 'Median detected pitch (Hz + nearest note)',
+    description: 'Median voiced pitch (Hz + nearest note)',
   }],
   prepareInputs() {
     return {}
@@ -333,29 +350,50 @@ export const crepeAdapter: ModelAdapter = {
     const raw = values['audio']
     const audio = raw instanceof Float32Array ? raw : flatten(raw ?? [])
     if (!audio.length) throw new Error('No audio provided')
-    const frames = windowsOf(audio, CREPE_FRAME).slice(0, 256) // ponytail: cap at 256 frames (~16 s); add overlap when pitch tracking needs smoothing
-    const hz: number[] = []
-    const candidates: { hz: number; midi: number; confidence: number }[] = []
-    for (const frame of frames) {
+    if (audio.length > CREPE_MAX_SECONDS * CREPE_RATE) throw new Error('CREPE accepts up to 60 seconds per analysis; split longer clips')
+    if (!audio.every(Number.isFinite)) throw new Error('CREPE requires finite audio samples')
+
+    const contour: PitchContourPoint[] = []
+    const voiced: number[] = []
+    // Center the 64 ms receptive field at each 10 ms sample-clock position.
+    // Edge padding never extends timestamps beyond the recording.
+    for (let center = 0; center < audio.length; center += CREPE_HOP) {
       const input = new Float32Array(CREPE_FRAME)
-      input.set(frame.subarray(0, CREPE_FRAME))
+      const start = center - CREPE_FRAME / 2
+      const first = Math.max(0, start)
+      input.set(audio.subarray(first, Math.min(audio.length, start + CREPE_FRAME)), first - start)
       let mean = 0
       for (const value of input) mean += value
       mean /= CREPE_FRAME
       let variance = 0
       for (const value of input) variance += (value - mean) ** 2
-      const std = Math.max(Math.sqrt(variance / CREPE_FRAME), 1e-10)
-      for (let i = 0; i < CREPE_FRAME; i++) input[i] = (input[i] - mean) / std
-      const out = await ctx.predict('main', [ctx.createTensor(input, [1, CREPE_FRAME])])
-      const activation = (await Object.values(out)[0].data()) as Float32Array
-      const decoded = decodePitch(activation)
-      hz.push(Number(decoded.hz.toFixed(1)))
-      if (decoded.confidence > 0.5) candidates.push(decoded)
+      const std = Math.sqrt(variance / CREPE_FRAME)
+      let decoded: ReturnType<typeof decodePitch> = { hz: null, confidence: 0 }
+      if (std > 1e-8) {
+        for (let i = 0; i < CREPE_FRAME; i++) input[i] = (input[i] - mean) / std
+        const tensor = ctx.createTensor(input, [1, CREPE_FRAME])
+        let out: Awaited<ReturnType<InferenceContext['predict']>> | undefined
+        try {
+          out = await ctx.predict('main', [tensor])
+          const outputs = Object.values(out)
+          if (outputs.length !== 1) throw new Error('Unexpected CREPE output count')
+          decoded = decodePitch((await outputs[0].data()) as Float32Array)
+        } finally {
+          // The per-frame tensors are owned by this adapter, not the model.
+          for (const value of new Set([tensor, ...Object.values(out ?? {})])) value.delete?.()
+        }
+      }
+      contour.push({ time: center / CREPE_RATE, ...decoded })
+      if (decoded.hz !== null) voiced.push(decoded.hz)
     }
-    if (!candidates.length) return { pitch: 'No clear pitch detected', hz }
-    candidates.sort((a, b) => a.hz - b.hz)
-    const median = candidates[Math.floor(candidates.length / 2)]
-    return { pitch: formatPitch(median.hz, median.midi), hz }
+    voiced.sort((a, b) => a - b)
+    const mid = Math.floor(voiced.length / 2)
+    const median = voiced.length % 2 ? voiced[mid] : (voiced[mid - 1] + voiced[mid]) / 2
+    return {
+      pitch: voiced.length ? formatPitch(median, 69 + 12 * Math.log2(median / 440)) : 'No clear pitch detected',
+      hz: contour.map(point => point.hz === null ? null : Number(point.hz.toFixed(1))),
+      contour,
+    }
   },
 }
 
