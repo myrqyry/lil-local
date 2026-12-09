@@ -19,6 +19,7 @@ import { Gemma4Panel } from './components/Gemma4Panel'
 import { D1DecisionPanel } from './components/D1DecisionPanel'
 import { Pix2PixPanel } from './components/Pix2PixPanel'
 import { NeuralResonatorPanel } from './components/NeuralResonatorPanel'
+import { BarkNativePanel } from './components/BarkNativePanel'
 import { NemotronAsrPanel } from './components/NemotronAsrPanel'
 import { ParakeetAsrPanel } from './components/ParakeetAsrPanel'
 import { MediaPipeAudioClassifierPanel } from './components/MediaPipeAudioClassifierPanel'
@@ -192,7 +193,13 @@ const neuralResonatorEntry:ModelAdapter={
  metadata:{name:'Neural Resonator · Draw an instrument',description:'Local shape/material-conditioned neural resonators. Import the verified converted ONNX pair, draw a polygon or mask and generate an object strike.',modelPath:'',tags:['audio','music','onnx','wasm','pipeline','local-file']},
  inputSpecs:[],outputSpecs:[],isPipeline:true,prepareInputs:()=>({}),parseOutputs:async()=>({}),
 }
+const barkNativeEntry:ModelAdapter={
+ modelId:'bark-small-native',
+ metadata:{name:'Bark Small · Native expressive speech',description:'Optional local Sound/Voxa bridge to quantized native Bark, configured speaker histories and WAV output. Not browser-native.',modelPath:'',tags:['tts','audio','native','pipeline','local']},
+ inputSpecs:[],outputSpecs:[],isPipeline:true,prepareInputs:()=>({}),parseOutputs:async()=>({}),
+}
 const pipelineWorkspaces = {
+  'bark-small-native':{Panel:BarkNativePanel},
   'mediapipe-language-detector': {Panel:MediaPipeLanguagePanel},
   'universal-embedding-retrieval-mediapipe': {Panel:MediaPipeRetrievalPanel},
   'magic-touch-v2-mediapipe': {Panel:MediaPipeInteractivePanel},
@@ -247,7 +254,7 @@ const lfmVariants=variants(lfmEntry,[
  {preset:'lfm2.5-encoder-350m-policy-linter',name:'LFM2.5 Policy Linter 350M',tasks:['Check content policy'],assets:hfAssets(encoderPolicyLinterManifest)},
 ])
 const adapters = [
- ...registeredAdapters,neuralResonatorEntry,
+ ...registeredAdapters,neuralResonatorEntry,barkNativeEntry,
  ...variants(ttsEntry,[
   {preset:'fp32',name:'Qwen3-TTS FP32',tasks:['Synthesize speech'],assets:qwenSource},
   {preset:'int4',name:'Qwen3-TTS INT4',tasks:['Synthesize speech'],assets:qwenSource},

@@ -3,11 +3,13 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
 import fs from 'node:fs'
+import {barkBridge} from './server/barkBridge.ts'
 
 export default defineConfig({
   plugins: [
     tailwindcss(),
     react(),
+    barkBridge(),
     {
       name: 'static-models',
       configureServer(server) {

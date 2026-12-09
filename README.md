@@ -693,3 +693,5 @@ Optional [native Pix2Pix shader verification](tools/vgpu/README.md) checks the n
 `@lil-local/browser-cache/verified` is a narrow, runtime-independent entrypoint. `createHuggingFaceCache()` verifies publisher-pinned files incrementally with SHA-256 into the existing `transformers-cache` URL namespace; it supports inspection, cancellation, scoped repository/revision removal and publisher revision lookup. `createVerifiedPackInstaller()` handles complete small runtime packs with caller-owned cache and completion-marker identities. Existing OPFS resolvers and persistent keys remain unchanged.
 
 The model-specific catalog entrypoints `@lil-local/depth-estimation/asset-catalog` and `@lil-local/image-segmentation/asset-catalog` expose pinned repository revisions, file sizes and digests without importing an inference engine. Catalog availability does not certify every model variant on every backend. Octobit is the first downstream consumer of these narrow entrypoints. See `docs/verification/2026-11-26-shared-asset-acquisition.md`.
+
+- [Optional Bark Small native speech bridge](docs/bark-native.md) — reuse the local Voxa/Sound worker; loopback-only, explicit opt-in.
