@@ -22,3 +22,14 @@ for(const name of ['ort-wasm-simd-threaded.asyncify.mjs','ort-wasm-simd-threaded
   if(src!==dst)throw new Error('ONNX runtime asset copy verification failed: '+name)
   console.log('Verified local ONNX runtime',name,(await readFile(local)).byteLength,'bytes')
 }
+
+// Neural resonator uses the playground's explicit WASM-only entry point.
+const playgroundRequire=createRequire(resolve(root,'apps/playground/package.json'))
+const resonatorDistribution=dirname(playgroundRequire.resolve('onnxruntime-web/wasm'))
+const resonatorDestination=join(root,'apps/playground/public/resonator-ort')
+await mkdir(resonatorDestination,{recursive:true})
+for(const name of ['ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']){
+  const original=join(resonatorDistribution,name),local=join(resonatorDestination,name)
+  await copyFile(original,local)
+  if(createHash('sha256').update(await readFile(original)).digest('hex')!==createHash('sha256').update(await readFile(local)).digest('hex'))throw new Error('Resonator runtime asset copy verification failed')
+}

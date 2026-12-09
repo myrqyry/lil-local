@@ -50,6 +50,7 @@ export function modelTasks(adapter: ModelAdapter): ModelTask[] {
     'mediapipe-vision-local':['Detect objects','Track landmarks','Classify images','Segment images','Remove backgrounds','Estimate depth'],
     'magic-touch-v2-mediapipe':['Interactive masks'],
     'pix2pix-edges2shoes-webgpu':['Translate images'],
+    'neural-resonator-local':['Generate music'],
     'bonsai2-2b-onnx-webgpu-candidate':['Chat & generate text'],
     'tipsv2-b14-dpt':['Estimate depth','Estimate geometry','Segment images'],
     'u2net-salient':['Visual attention','Segment images'],

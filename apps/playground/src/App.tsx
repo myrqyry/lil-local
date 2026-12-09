@@ -18,6 +18,7 @@ import { LfmPipelinePanel } from './components/LfmPipelinePanel'
 import { Gemma4Panel } from './components/Gemma4Panel'
 import { D1DecisionPanel } from './components/D1DecisionPanel'
 import { Pix2PixPanel } from './components/Pix2PixPanel'
+import { NeuralResonatorPanel } from './components/NeuralResonatorPanel'
 import { NemotronAsrPanel } from './components/NemotronAsrPanel'
 import { ParakeetAsrPanel } from './components/ParakeetAsrPanel'
 import { MediaPipeAudioClassifierPanel } from './components/MediaPipeAudioClassifierPanel'
@@ -186,6 +187,11 @@ const bonsaiCandidate: ModelAdapter = {
   parseOutputs: async () => ({}),
 }
 
+const neuralResonatorEntry:ModelAdapter={
+ modelId:'neural-resonator-local',
+ metadata:{name:'Neural Resonator · Draw an instrument',description:'Local shape/material-conditioned neural resonators. Import the verified converted ONNX pair, draw a polygon or mask and generate an object strike.',modelPath:'',tags:['audio','music','onnx','wasm','pipeline','local-file']},
+ inputSpecs:[],outputSpecs:[],isPipeline:true,prepareInputs:()=>({}),parseOutputs:async()=>({}),
+}
 const pipelineWorkspaces = {
   'mediapipe-language-detector': {Panel:MediaPipeLanguagePanel},
   'universal-embedding-retrieval-mediapipe': {Panel:MediaPipeRetrievalPanel},
@@ -197,6 +203,7 @@ const pipelineWorkspaces = {
   'qwen3-tts': {Panel:Qwen3TtsPanel},
   'd1-omni-600m-onnx-webgpu': {Panel:D1DecisionPanel},
   'pix2pix-edges2shoes-webgpu': {Panel:Pix2PixPanel},
+  'neural-resonator-local': {Panel:NeuralResonatorPanel},
   'gemma-4-webgpu': {Panel:Gemma4Panel},
   'lfm2.5-pipelines': {Panel:LfmPipelinePanel},
 } as const
@@ -240,7 +247,7 @@ const lfmVariants=variants(lfmEntry,[
  {preset:'lfm2.5-encoder-350m-policy-linter',name:'LFM2.5 Policy Linter 350M',tasks:['Check content policy'],assets:hfAssets(encoderPolicyLinterManifest)},
 ])
 const adapters = [
- ...registeredAdapters,
+ ...registeredAdapters,neuralResonatorEntry,
  ...variants(ttsEntry,[
   {preset:'fp32',name:'Qwen3-TTS FP32',tasks:['Synthesize speech'],assets:qwenSource},
   {preset:'int4',name:'Qwen3-TTS INT4',tasks:['Synthesize speech'],assets:qwenSource},
