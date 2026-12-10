@@ -65,6 +65,8 @@ export interface InferenceContext {
     signature?: string,
   ): Promise<Record<string, import('@litertjs/core').Tensor>>
   createTensor(data: Float32Array | Int32Array, shape: number[]): import('@litertjs/core').Tensor
+  /** Optional early release for loop-local tensors; the runner owns all other tensors. */
+  releaseTensor?(tensor: import('@litertjs/core').Tensor): void
 }
 
 export interface ModelAdapter {

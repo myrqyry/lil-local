@@ -1,3 +1,4 @@
+import { settleAll } from './util'
 import { copyFloatTensor } from '../numericTensor'
 import { Tensor } from '@litertjs/core'
 import type { ModelAdapter, TensorSpec } from './types'
@@ -42,7 +43,7 @@ export const realesrganAdapter: ModelAdapter = {
   },
 
   async parseOutputs(outputs: Record<string, Tensor>): Promise<Record<string, any>> {
-    const entries = await Promise.all(
+    const entries = await settleAll(
       Object.entries(outputs).map(async ([name, tensor]) => {
         const data = await tensor.data()
         return [name, Array.from(copyFloatTensor(data))]

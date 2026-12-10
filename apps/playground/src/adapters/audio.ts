@@ -379,8 +379,11 @@ export const crepeAdapter: ModelAdapter = {
           if (outputs.length !== 1) throw new Error('Unexpected CREPE output count')
           decoded = decodePitch((await outputs[0].data()) as Float32Array)
         } finally {
-          // The per-frame tensors are owned by this adapter, not the model.
-          for (const value of new Set([tensor, ...Object.values(out ?? {})])) value.delete?.()
+          // Release each frame immediately, through the runner's ownership scope when available.
+          for (const value of new Set([tensor, ...Object.values(out ?? {})])) {
+            if (ctx.releaseTensor) ctx.releaseTensor(value)
+            else value.delete?.()
+          }
         }
       }
       contour.push({ time: center / CREPE_RATE, ...decoded })

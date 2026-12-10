@@ -1,5 +1,5 @@
 import type { InferenceContext, ModelAdapter } from './types'
-import { flatten } from './util'
+import { flatten, settleAll } from './util'
 
 const MIMI_BASE = 'https://huggingface.co/litert-community/Mimi/resolve/main'
 
@@ -209,10 +209,10 @@ export const mimiAdapter: ModelAdapter = {
     const input = new Float32Array(MIMI_SAMPLES)
     input.set(audio.subarray(0, MIMI_SAMPLES))
 
-    const [rvq, convOut] = await Promise.all([
+    const [rvq, convOut] = await settleAll([
       loadRvq(),
       ctx.predict('main', [ctx.createTensor(input, [1, 1, MIMI_SAMPLES])]),
-    ])
+    ] as const)
     const feat = await firstData(convOut)
     const featTimeMajor = transposeFeature(feat, MIMI_HIDDEN, MIMI_FEAT_FRAMES)
 

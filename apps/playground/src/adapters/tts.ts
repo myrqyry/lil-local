@@ -1,3 +1,4 @@
+import { settleAll } from './util'
 import type { InferenceContext, ModelAdapter } from './types'
 
 const MATCHA_BASE = 'https://huggingface.co/litert-community/Matcha-TTS/resolve/main'
@@ -111,7 +112,7 @@ async function synthesize(text: string, ctx: InferenceContext): Promise<Float32A
     ctx.createTensor(embInput, [1, MAX_TEXT, N_CHANNELS]),
     ctx.createTensor(mask, [1, 1, MAX_TEXT]),
   ])
-  const encOut = await Promise.all(Object.values(enc).map(t => t.data() as Promise<Float32Array>))
+  const encOut = await settleAll(Object.values(enc).map(async t => await t.data() as Float32Array))
   const [mu, logw] = encOut.sort((a, b) => b.length - a.length) as [Float32Array, Float32Array]
 
   const durations = new Float32Array(MAX_TEXT)

@@ -1,4 +1,5 @@
 import { copyFloatTensor } from '../numericTensor'
+import { withTensorScope } from './tensorScope'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   createLiteRtRuntime,
@@ -239,63 +240,65 @@ export function useModelRunner(): UseModelRunnerReturn {
     try {
       const runtime = await ensureRuntime()
       const telemetryStart = runtime.liteRt.getTelemetry().length
-      let parsed: Record<string, unknown>
-      if (adapter.run) {
-        const ctx: InferenceContext = {
-          predict: async (graph, inputs, signature) => {
-            const graphPath = graph === 'main'
-              ? adapter.metadata.modelPath
-              : adapter.graphs?.find((entry) => entry.name === graph)?.modelPath
-            if (!graphPath) throw new Error(`Unknown graph '${graph}' for ${adapter.modelId}`)
-            const effectiveTarget = graphAccelerator(adapter, graph, accelerator)
-            const options = {
-              accelerator: effectiveTarget,
-              label: `playground:${adapter.modelId}:${graph}`,
-              webNNOptions: webNNOptionsFor(effectiveTarget),
-            }
-            const result = signature
-              ? await runtime.liteRt.predictWithSignature(graphPath, signature, inputs, options)
-              : await runtime.liteRt.predict(graphPath, inputs, options)
-            return normalizeOutputs(result, [])
-          },
-          createTensor: (data, shape) => runtime.liteRt.createTensor(data, shape),
-        }
-        parsed = await adapter.run(values, ctx)
-      } else {
-        let inputs = adapter.prepareInputs(values)
-        if (!Object.keys(inputs).length && Object.keys(values).length) {
-          inputs = {}
-          for (const spec of adapter.inputSpecs) {
-            const data = typedInput(values[spec.name])
-            if (data) inputs[spec.name] = runtime.liteRt.createTensor(data, spec.shape)
+      const { parsed, raw } = await withTensorScope(async scope => {
+        if (adapter.run) {
+          const ctx: InferenceContext = {
+            predict: async (graph, inputs, signature) => {
+              const graphPath = graph === 'main'
+                ? adapter.metadata.modelPath
+                : adapter.graphs?.find((entry) => entry.name === graph)?.modelPath
+              if (!graphPath) throw new Error(`Unknown graph '${graph}' for ${adapter.modelId}`)
+              const effectiveTarget = graphAccelerator(adapter, graph, accelerator)
+              const options = {
+                accelerator: effectiveTarget,
+                label: `playground:${adapter.modelId}:${graph}`,
+                webNNOptions: webNNOptionsFor(effectiveTarget),
+              }
+              scope.trackRecord(inputs)
+              const result = signature
+                ? await runtime.liteRt.predictWithSignature(graphPath, signature, inputs, options)
+                : await runtime.liteRt.predict(graphPath, inputs, options)
+              return scope.trackRecord(normalizeOutputs(result, []))
+            },
+            createTensor: (data, shape) => scope.track(runtime.liteRt.createTensor(data, shape)),
+            releaseTensor: tensor => scope.release(tensor),
           }
+          return { parsed: await adapter.run(values, ctx), raw: null }
+        } else {
+          let inputs = adapter.prepareInputs(values)
+          if (!Object.keys(inputs).length && Object.keys(values).length) {
+            inputs = {}
+            for (const spec of adapter.inputSpecs) {
+              const data = typedInput(values[spec.name])
+              if (data) inputs[spec.name] = scope.track(runtime.liteRt.createTensor(data, spec.shape))
+            }
+          }
+
+          // A caller-supplied tensor is borrowed; only adapter-created inputs are owned.
+          const borrowed = new Set(Object.values(values))
+          for (const tensor of Object.values(inputs)) if (!borrowed.has(tensor)) scope.track(tensor)
+          const effectiveTarget = graphAccelerator(adapter, 'main', accelerator)
+          const result = await runtime.liteRt.predict(adapter.metadata.modelPath, inputs, {
+            accelerator: effectiveTarget,
+            label: `playground:${adapter.modelId}`,
+            webNNOptions: webNNOptionsFor(effectiveTarget),
+          })
+          const outputRecord = normalizeOutputs(result, adapter.outputSpecs)
+          for (const tensor of Object.values(outputRecord)) if (!borrowed.has(tensor)) scope.track(tensor)
+          const parsed = await adapter.parseOutputs(outputRecord)
+
+          const raw: Record<string, RawTensor> = {}
+          for (const spec of adapter.outputSpecs) {
+            const tensor = outputRecord[spec.name]
+            if (!tensor) continue
+            const data = await tensor.data()
+            raw[spec.name] = { data: copyFloatTensor(data), shape: spec.shape }
+          }
+          return { parsed, raw }
         }
-
-        const effectiveTarget = graphAccelerator(adapter, 'main', accelerator)
-        const result = await runtime.liteRt.predict(adapter.metadata.modelPath, inputs, {
-          accelerator: effectiveTarget,
-          label: `playground:${adapter.modelId}`,
-          webNNOptions: webNNOptionsFor(effectiveTarget),
-        })
-        const outputRecord = normalizeOutputs(result, adapter.outputSpecs)
-        parsed = await adapter.parseOutputs(outputRecord)
-
-        const raw: Record<string, RawTensor> = {}
-        for (const spec of adapter.outputSpecs) {
-          const tensor = outputRecord[spec.name]
-          if (!tensor) continue
-          const data = await tensor.data()
-          raw[spec.name] = { data: copyFloatTensor(data), shape: spec.shape }
-        }
-        setOutputTensors(raw)
-        setOutputSpecs(adapter.outputSpecs)
-
-        Object.values(inputs).forEach((tensor) => {
-          const disposable = tensor as Tensor & { delete?: () => void }
-          disposable.delete?.()
-        })
-      }
-
+      })
+      setOutputTensors(raw)
+      setOutputSpecs(raw ? adapter.outputSpecs : [])
       setOutputs(parsed)
       const runtimeState = refreshRuntimeState(runtime, adapter, accelerator)
       setRuntimePathProof(createRuntimePathProof({

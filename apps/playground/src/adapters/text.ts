@@ -1,3 +1,4 @@
+import { settleAll } from './util'
 import { readFloatScore } from '../numericTensor'
 import type { InferenceContext, ModelAdapter } from './types'
 import { loadHfTokenizer, type HfTokenizer } from '../hfTokenizer'
@@ -399,7 +400,7 @@ export const ettinRerankerAdapter: ModelAdapter = {
       .slice(0, 20)
     if (!query) throw new Error('Provide a query')
     if (!passages.length) throw new Error('Provide at least one passage')
-    const scored = await Promise.all(passages.map(async (passage) => ({ passage, score: await rerankerScore(query, passage, ctx) })))
+    const scored = await settleAll(passages.map(async (passage) => ({ passage, score: await rerankerScore(query, passage, ctx) })))
     scored.sort((a, b) => b.score - a.score)
     return { scores: scored.map(({ passage, score }) => `${score.toFixed(4)}  ${passage}`).join('\n') }
   },

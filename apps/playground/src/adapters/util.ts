@@ -26,3 +26,11 @@ export function toNestedArray(flat: Float32Array, dims: number[]): any {
   }
   return result
 }
+
+/** Unlike Promise.all, do not release shared native resources while a sibling is still using them. */
+export async function settleAll<T extends readonly unknown[]>(values: T): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  const results = await Promise.allSettled(values)
+  const failure = results.find(result => result.status === 'rejected')
+  if (failure?.status === 'rejected') throw failure.reason
+  return results.map(result => (result as PromiseFulfilledResult<unknown>).value) as { -readonly [K in keyof T]: Awaited<T[K]> }
+}

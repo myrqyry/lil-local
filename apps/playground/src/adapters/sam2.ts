@@ -1,5 +1,6 @@
 import type { ModelAdapter } from './types'
 import { Tensor } from '@litertjs/core'
+import { copyFloatTensor } from '../numericTensor'
 import { normalizeAndFormatImageData, resizeImageData, tensorToImageData } from '../imageUtils'
 
 export const sam2EncoderAdapter: ModelAdapter = {
@@ -25,7 +26,7 @@ export const sam2EncoderAdapter: ModelAdapter = {
     for (const spec of this.outputSpecs) {
       const t = outputs[spec.name]
       if (!t) throw new Error(`Missing sam2-encoder output: ${spec.name}`)
-      result[spec.name] = await t.data()
+      result[spec.name] = copyFloatTensor(await t.data())
     }
     return result
   },
@@ -76,7 +77,8 @@ export const sam2DecoderAdapter: ModelAdapter = {
     for (let m = 0; m < 3; m++) {
       const slice = masksData.slice(m * plane, (m + 1) * plane)
       const tensor = new Tensor(slice, [1, 1, 256, 256])
-      masksOut.push(await tensorToImageData(tensor, 256, 256))
+      try { masksOut.push(await tensorToImageData(tensor, 256, 256)) }
+      finally { tensor.delete() }
     }
     return { pred_masks: masksOut, iou_scores: Array.from(iouData) }
   },

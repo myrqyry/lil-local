@@ -1,5 +1,16 @@
 import type { ModelAdapter } from './types'
 import { Tensor } from '@litertjs/core'
+import { copyFloatTensor } from '../numericTensor'
+
+async function copyOutputs(outputs: Record<string, Tensor>, names: string[] = Object.keys(outputs)) {
+  const result: Record<string, Float32Array> = {}
+  for (const name of names) {
+    const tensor = outputs[name]
+    if (!tensor) throw new Error(`Missing output: ${name}`)
+    result[name] = copyFloatTensor(await tensor.data())
+  }
+  return result
+}
 import { resizeImageData, normalizeAndFormatImageData, tensorToImageData } from '../imageUtils'
 
 const s = (n: string, d: 'float32' | 'int32', sh: number[], desc: string) =>
@@ -71,7 +82,7 @@ export const rtmposeFaceAdapter: ModelAdapter = {
     return { input: t }
   },
   parseOutputs(outputs: Record<string, Tensor>): Promise<Record<string, any>> {
-    return Promise.resolve({ simcc_x: outputs.simcc_x, simcc_y: outputs.simcc_y })
+    return copyOutputs(outputs, ['simcc_x', 'simcc_y'])
   },
 }
   export const rtmposeHandAdapter: ModelAdapter = {
@@ -90,7 +101,7 @@ export const rtmposeFaceAdapter: ModelAdapter = {
     const t = normalizeAndFormatImageData(resized, [1, C, H, W], { dataFormat: 'NCHW', colorOrder: 'RGB', normalization: 'imagenet' })
     return { input: t }
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve({ simcc_x: o.simcc_x, simcc_y: o.simcc_y }) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o, ['simcc_x', 'simcc_y']) },
 }
 
 export const rtmposeSAdapter: ModelAdapter = {
@@ -109,7 +120,7 @@ export const rtmposeSAdapter: ModelAdapter = {
     const t = normalizeAndFormatImageData(resized, [1, C, H, W], { dataFormat: 'NCHW', colorOrder: 'RGB', normalization: 'imagenet' })
     return { input: t }
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve({ simcc_x: o.simcc_x, simcc_y: o.simcc_y }) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o, ['simcc_x', 'simcc_y']) },
 }
 
 export const rtmwAdapter: ModelAdapter = {
@@ -128,7 +139,7 @@ export const rtmwAdapter: ModelAdapter = {
     const t = normalizeAndFormatImageData(resized, [1, C, H, W], { dataFormat: 'NCHW', colorOrder: 'RGB', normalization: 'imagenet' })
     return { input: t }
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve({ simcc_x: o.simcc_x, simcc_y: o.simcc_y }) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o, ['simcc_x', 'simcc_y']) },
 }
 
 export const yolactAdapter: ModelAdapter = {
@@ -155,7 +166,7 @@ export const yolactAdapter: ModelAdapter = {
     })
     return { input: t }
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve({ loc: o.loc, conf: o.conf, mask: o.mask, proto: o.proto }) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o, ['loc', 'conf', 'mask', 'proto']) },
 }
 
 export const ormbgAdapter: ModelAdapter = {
@@ -228,7 +239,7 @@ export const yolo26SegAdapter: ModelAdapter = {
     const t = normalizeAndFormatImageData(resized, [N, H, W, C], { dataFormat: 'NHWC', colorOrder: 'RGB', normalization: '0-1' })
     return { input: t }
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve({ output: o.output }) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o, ['output']) },
 }
 
 export const yolo11SegAdapter: ModelAdapter = {
@@ -245,7 +256,7 @@ export const yolo11SegAdapter: ModelAdapter = {
     const t = normalizeAndFormatImageData(resized, [N, H, W, C], { dataFormat: 'NHWC', colorOrder: 'RGB', normalization: '0-1' })
     return { input: t }
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve({ output: o.output }) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o, ['output']) },
 }
 
 export const yolov8SegAdapter: ModelAdapter = {
@@ -262,7 +273,7 @@ export const yolov8SegAdapter: ModelAdapter = {
     const t = normalizeAndFormatImageData(resized, [N, H, W, C], { dataFormat: 'NHWC', colorOrder: 'RGB', normalization: '0-1' })
     return { input: t }
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve({ output: o.output }) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o, ['output']) },
 }
 
 const CLIPSEG_BASE = 'https://huggingface.co/litert-community/CLIPSeg-rd64-LiteRT/resolve/main'
@@ -286,7 +297,7 @@ export const clipsegAdapter: ModelAdapter = {
   async run() {
     throw new Error('CLIPSeg is disabled until its verified host embedding/projection pipeline is implemented')
   },
-  parseOutputs(o: Record<string, Tensor>) { return Promise.resolve(o) },
+  parseOutputs(o: Record<string, Tensor>) { return copyOutputs(o) },
 }
 
 export const clipsegAdapters: ModelAdapter[] = [clipsegAdapter]
