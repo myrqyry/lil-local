@@ -13,7 +13,15 @@ export interface BrowserCacheIdentity {
   revision: string
 }
 
+export interface OpfsInventoryEntry {
+  key: string
+  fileName: string
+  bytes: number
+}
+
 export interface BrowserCacheStore {
+  /** Optional metadata-only inventory; never reads asset bodies. */
+  listEntries?(): Promise<OpfsInventoryEntry[]>
   has?(key: string): Promise<boolean>
   read(key: string): Promise<ArrayBuffer | undefined>
   write(key: string, value: ArrayBuffer): Promise<void>
@@ -43,6 +51,49 @@ function unavailableStore(): BrowserCacheStore {
   }
 }
 
+async function existingOpfsDirectory(directoryName: string): Promise<FileSystemDirectoryHandle | undefined> {
+  if (!globalThis.navigator?.storage?.getDirectory) throw new Error('OPFS unavailable')
+  const root = await navigator.storage.getDirectory()
+  try {
+    return await root.getDirectoryHandle(directoryName)
+  } catch (error) {
+    if ((error as Error)?.name === 'NotFoundError') return undefined
+    throw error
+  }
+}
+
+async function entriesIn(directory: FileSystemDirectoryHandle): Promise<OpfsInventoryEntry[]> {
+  const entries: OpfsInventoryEntry[] = []
+  for await (const [fileName, handle] of directory.entries()) {
+    if (handle.kind !== 'file') continue
+    let key = fileName
+    try { key = decodeURIComponent(fileName) } catch { /* preserve legacy names */ }
+    entries.push({key, fileName, bytes: (await handle.getFile()).size})
+  }
+  return entries.sort((a,b) => a.fileName < b.fileName ? -1 : a.fileName > b.fileName ? 1 : 0)
+}
+
+/** Inspect the existing namespace without creating a directory or reading weights. */
+export async function listOpfsEntries(directoryName = 'litert-playground'): Promise<OpfsInventoryEntry[]> {
+  const directory = await existingOpfsDirectory(directoryName)
+  return directory ? entriesIn(directory) : []
+}
+
+/** Delete one exact file name returned by inventory. Never recurse into directories. */
+export async function removeOpfsEntry(fileName: string, directoryName = 'litert-playground'): Promise<boolean> {
+  if (!fileName || fileName === '.' || fileName === '..' || /[/\\]/.test(fileName)) throw new Error('Invalid OPFS file name')
+  const directory = await existingOpfsDirectory(directoryName)
+  if (!directory) return false
+  try {
+    await directory.getFileHandle(fileName)
+    await directory.removeEntry(fileName)
+    return true
+  } catch (error) {
+    if ((error as Error)?.name === 'NotFoundError') return false
+    throw error
+  }
+}
+
 export async function createOpfsAssetStore(directoryName = 'litert-playground'): Promise<BrowserCacheStore> {
   const storage = (globalThis as typeof globalThis & {
     navigator?: { storage?: { getDirectory?: () => Promise<FileSystemDirectoryHandle> } }
@@ -54,6 +105,7 @@ export async function createOpfsAssetStore(directoryName = 'litert-playground'):
     const directory = await root.getDirectoryHandle(directoryName, { create: true })
     const fileName = (key: string) => encodeURIComponent(key)
     return {
+      listEntries: () => entriesIn(directory),
       async has(key) {
         try {
           await directory.getFileHandle(fileName(key))

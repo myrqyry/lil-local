@@ -12,6 +12,46 @@ export type ModelFile={name:string;bytes:number;sha256:string};
 export type ModelVariant={id:string;label:string;files:ModelFile[]};
 export type ModelGroup={repo:string;name:string;revision:string;variants:ModelVariant[]};
 export const hfCacheName='transformers-cache';
+export interface HuggingFaceInventoryEntry {
+ url:string;
+ repo:string|null;
+ revision:string|null;
+ path:string;
+ /** Header-reported size, not measured disk usage. Null when unknown. */
+ bytes:number|null;
+}
+function modelUrlParts(url:string):Pick<HuggingFaceInventoryEntry,'repo'|'revision'|'path'> {
+ const parsed=new URL(url);
+ const match=parsed.origin==='https://huggingface.co' && /^\/([^/]+)\/([^/]+)\/resolve\/([^/]+)\/(.+)$/.exec(parsed.pathname);
+ return match ? {repo:match[1]+'/'+match[2],revision:match[3],path:match[4]} : {repo:null,revision:null,path:url};
+}
+async function existingHfCache():Promise<Cache|undefined>{
+ if(typeof caches==='undefined')throw Error('Cache Storage unavailable');
+ return await caches.has(hfCacheName)?caches.open(hfCacheName):undefined;
+}
+/** Metadata-only listing, including unrecognized entries (not removable here). */
+export async function listHuggingFaceEntries():Promise<HuggingFaceInventoryEntry[]> {
+ const cache=await existingHfCache();
+ if(!cache)return [];
+ const entries:HuggingFaceInventoryEntry[]=[];
+ for(const request of await cache.keys()){
+  const response=await cache.match(request);
+  if(!response)continue;
+  const size=response.headers.get('content-length');
+  const bytes=size!==null && /^\d+$/.test(size) && Number.isSafeInteger(Number(size)) ? Number(size):null;
+  entries.push({url:request.url,...modelUrlParts(request.url),bytes});
+ }
+ return entries;
+}
+/** Remove only this URL from the Transformers cache, not sibling revisions/repositories. */
+export async function removeHuggingFaceEntry(url:string):Promise<boolean>{
+ if(!modelUrlParts(url).repo)throw Error('Unrecognized Hugging Face model URL');
+ const cache=await existingHfCache();
+ if(!cache)return false;
+ let removed=false;
+ for(const request of await cache.keys())if(request.url===url)removed=await cache.delete(request)||removed;
+ return removed;
+}
 export const modelFileUrl=(group:ModelGroup,name:string)=>`https://huggingface.co/${group.repo}/resolve/${group.revision}/${name}`;
 export const variantBytes=(v:ModelVariant)=>v.files.reduce((n,f)=>n+f.bytes,0);
 export type ModelStatus='missing'|'partial'|'cached'|'verified';

@@ -97,6 +97,46 @@ try{
  await storage.getByRole('button',{name:'Confirm removal'}).click()
  await page.getByRole('heading',{name:'Previous-source downloads'}).waitFor({state:'hidden'})
  assert.deepEqual(await present(),[true,false])
+ // Real Cache Storage and OPFS; seed only inside this isolated browser context.
+ const fixture=await page.evaluate(async()=>{
+  const directory=await (await navigator.storage.getDirectory()).getDirectoryHandle('litert-playground',{create:true})
+  const keys=['qa/model/weights/r1','qa/model/weights/r2']
+  for(const key of keys){
+   const file=await directory.getFileHandle(encodeURIComponent(key),{create:true})
+   const writer=await file.createWritable()
+   await writer.write(new Uint8Array(7));await writer.close()
+  }
+  const hf=await caches.open('transformers-cache')
+  const urls=['https://huggingface.co/qa/model/resolve/r1/config.json','https://huggingface.co/qa/model/resolve/r2/config.json','https://example.test/other']
+  for(let i=0;i<urls.length;i++)await hf.put(urls[i],new Response(new Uint8Array(5),{headers:i===0?{'content-length':'5'}:{}}))
+  return {keys,urls}
+ })
+ await storage.getByRole('button',{name:'Refresh inventory'}).click()
+ await storage.getByRole('heading',{name:'OPFS model files · 14 B'}).waitFor()
+ await storage.getByRole('heading',{name:'Transformers cache · 5 B+'}).waitFor()
+ await storage.getByText('2 entries have unknown size',{exact:false}).waitFor()
+ await storage.getByRole('progressbar',{name:'Browser origin storage usage'}).waitFor()
+ await storage.getByRole('button',{name:'Remove OPFS qa/model/weights/r1'}).click()
+ await storage.getByRole('button',{name:'Cancel',exact:true}).click()
+ await storage.getByRole('button',{name:'Remove OPFS qa/model/weights/r1'}).click()
+ await storage.getByRole('button',{name:'Confirm removal'}).click()
+ await storage.getByRole('heading',{name:'OPFS model files · 7 B'}).waitFor()
+ await storage.getByText('qa/model · 2 files · 5 B+',{exact:true}).click()
+ await storage.getByText('r2 · Size unknown',{exact:true}).waitFor()
+ await storage.getByRole('button',{name:'Remove Transformers qa/model/r1/config.json'}).click()
+ await storage.getByRole('button',{name:'Confirm removal'}).click()
+ await storage.getByRole('heading',{name:'Transformers cache · 0 B+'}).waitFor()
+ const remaining=await page.evaluate(async()=>{
+  const d=await (await navigator.storage.getDirectory()).getDirectoryHandle('litert-playground')
+  const names=[];for await(const [name] of d.entries())names.push(decodeURIComponent(name))
+  const h=await caches.open('transformers-cache')
+  return {names,urls:(await h.keys()).map(k=>k.url).sort()}
+ })
+ assert.deepEqual(remaining.names,[fixture.keys[1]])
+ assert.deepEqual(remaining.urls,fixture.urls.slice(1).sort())
+ assert.deepEqual(await present(),[true,false])
+ console.log('STORAGE_INVENTORY_PASS: all three stores, unknown sizes, quota, cancel and exact scoped removal')
+
  await storage.getByRole('button',{name:'Close',exact:true}).click()
  await search.fill('Gemma 4')
  await page.getByRole('button',{name:'Open Gemma 4 E2B · Web',exact:true}).click()

@@ -178,6 +178,7 @@ The playground is a model launcher rather than a click-to-download catalog.
 - downloads happen only from an explicit model action
 - downloaded assets are tracked in Lil Local's own browser Cache Storage library
 - downloaded bytes and compiled in-memory state are treated separately
+- Local storage inventories the model library, OPFS and Transformers cache on demand, reports unknown sizes and quota estimates, and offers confirmed scoped removal without migrating legacy keys.
 - generic LiteRT, Gemma 4, Pix2Pix and D1 explicit loads share a page-local residency guard that waits for the previous covered workspace retirement before loading; this is not a guarantee of physical GPU memory reclamation.
 - generic LiteRT, Pix2Pix and D1 decision workspaces export unified schema-v2 session JSON after inference, with observed timings, available browser capabilities and model provenance; the original LiteRT v1 export remains available. Receipts are local downloads, not durable qualification or GPU-placement proof.
 - a stored model can be loaded again without redownloading

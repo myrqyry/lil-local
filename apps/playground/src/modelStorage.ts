@@ -19,6 +19,7 @@ export interface StoredModelInfo {
   bytes: number
   assets: number
   unverified?: boolean
+  unknownSizeAssets?: number
 }
 
 export interface ModelLibraryIntegrityOptions {
@@ -263,23 +264,24 @@ export async function openVerifiedModelStream(
   return saved!.body!
 }
 
-export async function listStoredModels(base: string): Promise<StoredModelInfo[]> {
-  return collectStoredModels(base, true)
+export async function listStoredModels(base: string, strict = false): Promise<StoredModelInfo[]> {
+  return collectStoredModels(base, true, strict)
 }
 
 // Lists unreachable and unverified legacy entries without deleting them. The
 // free-text ModelRunner leaves them for deliberate removal. The fixed-base LFM
 // panel also calls pruneSupersededModelCaches after loading; that removes only
 // proven orphans for its model. Unverified entries are retained in both paths.
-export async function listOrphanedModels(base: string): Promise<StoredModelInfo[]> {
-  return collectStoredModels(base, false)
+export async function listOrphanedModels(base: string, strict = false): Promise<StoredModelInfo[]> {
+  return collectStoredModels(base, false, strict)
 }
 
-async function collectStoredModels(base: string, keepMatching: boolean): Promise<StoredModelInfo[]> {
+async function collectStoredModels(base: string, keepMatching: boolean, strict: boolean): Promise<StoredModelInfo[]> {
   const storage = cacheStorage()
-  if (!storage) return []
+  if (!storage) { if (strict) throw new Error('Cache Storage unavailable'); return [] }
 
   try {
+    if (strict && !await storage.has(CACHE_NAME)) return []
     const cache = await storage.open(CACHE_NAME)
     const requests = await cache.keys()
     const models = new Map<string, StoredModelInfo>()
@@ -290,16 +292,19 @@ async function collectStoredModels(base: string, keepMatching: boolean): Promise
       const response = await cache.match(request)
       const matches = belongsToBase(response, modelId, base)
       if (keepMatching ? matches !== true : matches === true) continue
-      const bytes = Number(response?.headers.get('x-lil-tart-bytes') ?? 0)
+      const size = response?.headers.get('x-lil-tart-bytes')
+      const bytes = size != null && /^\d+$/.test(size) && Number.isSafeInteger(Number(size)) ? Number(size) : null
       const current = models.get(modelId) ?? { modelId, bytes: 0, assets: 0 }
-      current.bytes += Number.isFinite(bytes) ? bytes : 0
+      current.bytes += bytes ?? 0
+      if (bytes === null) current.unknownSizeAssets = (current.unknownSizeAssets ?? 0) + 1
       current.assets += 1
       if (matches === null) current.unverified = true
       models.set(modelId, current)
     }
 
     return [...models.values()].sort((a, b) => a.modelId < b.modelId ? -1 : a.modelId > b.modelId ? 1 : 0)
-  } catch {
+  } catch (error) {
+    if (strict) throw error
     return []
   }
 }

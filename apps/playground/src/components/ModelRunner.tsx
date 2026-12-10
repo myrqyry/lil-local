@@ -6,6 +6,8 @@ import type { ModelAdapter, TensorSpec } from '../adapters/types'
 import { getTartGuideMessage } from '../tartGuide'
 import { downloadRuntimePathReceipt, createLiteRtSessionReceipt } from '../runtimePathReceipt'
 import { SessionReceiptBar } from './SessionReceiptBar'
+import {listOpfsEntries,removeOpfsEntry,type OpfsInventoryEntry} from '@lil-local/browser-cache'
+import {listHuggingFaceEntries,removeHuggingFaceEntry,type HuggingFaceInventoryEntry} from '@lil-local/browser-cache/verified'
 import {
   clearStoredModels,
   listOrphanedModels,
@@ -99,7 +101,7 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
   })
   const favorites = useMemo(()=>new Set(favoriteIds),[favoriteIds])
   useEffect(()=>{try { localStorage.setItem(FAVORITES_KEY, JSON.stringify(favoriteIds)) } catch { /* storage unavailable */ }},[favoriteIds])
-  const [pendingRemoval,setPendingRemoval] = useState<{kind:'all'|'stored'|'orphan',id?:string}|null>(null)
+  const [pendingRemoval,setPendingRemoval] = useState<{kind:'all'|'stored'|'orphan'|'opfs'|'hf',id?:string,label?:string}|null>(null)
   const focusTool = () => { if(window.matchMedia('(max-width: 760px)').matches) requestAnimationFrame(()=>document.getElementById('model-tool')?.scrollIntoView({block:'start'})) }
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
@@ -107,6 +109,38 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
   const [storedModels, setStoredModels] = useState<StoredModelInfo[]>([])
   const [orphanedModels, setOrphanedModels] = useState<StoredModelInfo[]>([])
   const [storageBusy, setStorageBusy] = useState(false)
+  const [opfsEntries,setOpfsEntries]=useState<OpfsInventoryEntry[]>([])
+  const [hfEntries,setHfEntries]=useState<HuggingFaceInventoryEntry[]>([])
+  const [quota,setQuota]=useState<StorageEstimate|null>(null)
+  const [inventoryBusy,setInventoryBusy]=useState(false)
+  const [inventoryErrors,setInventoryErrors]=useState<string[]>([])
+  const [removalError,setRemovalError]=useState('')
+  const inventoryGeneration=useRef(0)
+
+  const refreshInventory=useCallback(async()=>{
+    const generation=++inventoryGeneration.current
+    setInventoryBusy(true)
+    const results=await Promise.allSettled([
+      listStoredModels(modelBase,true),listOrphanedModels(modelBase,true),
+      listOpfsEntries(),listHuggingFaceEntries(),
+      Promise.resolve().then(()=>navigator.storage?.estimate?.()),
+    ] as const)
+    if(generation!==inventoryGeneration.current)return
+    const [current,previous,opfs,hf,estimate]=results
+    setStoredModels(current.status==='fulfilled'?current.value:[])
+    setOrphanedModels(previous.status==='fulfilled'?previous.value:[])
+    setOpfsEntries(opfs.status==='fulfilled'?opfs.value:[])
+    setHfEntries(hf.status==='fulfilled'?hf.value:[])
+    setQuota(estimate.status==='fulfilled'?estimate.value??null:null)
+    const names=['Model library','Previous-source downloads','OPFS','Transformers cache','Browser quota']
+    setInventoryErrors(results.flatMap((result,i)=>result.status==='rejected'?[names[i]+': unavailable ('+String(result.reason)+')']:[]))
+    setInventoryBusy(false)
+  },[modelBase])
+  useEffect(()=>{
+    if(storageOpen)void refreshInventory()
+    else {inventoryGeneration.current++;setInventoryBusy(false)}
+    return ()=>{inventoryGeneration.current++}
+  },[storageOpen,refreshInventory])
   const switchingRef=useRef(false)
   const [switching,setSwitching]=useState(false)
   const [modelBaseInput, setModelBaseInput] = useState(modelBase)
@@ -159,6 +193,17 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
     if (adapter && loadedModelId !== adapter.modelId) return
     await unloadModel()
     setLoadedModelId(null)
+  }
+
+  const handleRemoveOther = async (kind:'opfs'|'hf',id:string) => {
+    if(selectedAdapter?.isPipeline || loading || storageBusy)return
+    setStorageBusy(true)
+    setRemovalError('')
+    try {
+      const removed=kind==='opfs'?await removeOpfsEntry(id):await removeHuggingFaceEntry(id)
+      if(!removed)setRemovalError('The selected entry was no longer present.')
+    }catch(error){setRemovalError(String(error))}
+    finally{await refreshInventory();setStorageBusy(false)}
   }
 
   const handleRemoveStored = async (modelId: string) => {
@@ -236,6 +281,22 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
     : 0
   const storedBytes = storedModels.reduce((total, model) => total + model.bytes, 0)
   const orphanedBytes = orphanedModels.reduce((total, model) => total + model.bytes, 0)
+  const opfsBytes=opfsEntries.reduce((sum,entry)=>sum+entry.bytes,0)
+  const hfBytes=hfEntries.reduce((sum,entry)=>sum+(entry.bytes??0),0)
+  const hfUnknown=hfEntries.filter(entry=>entry.bytes===null).length
+  const libraryUnknown=[...storedModels,...orphanedModels].reduce((sum,model)=>sum+(model.unknownSizeAssets??0),0)
+  const inventoryTotal=storedBytes+orphanedBytes+opfsBytes+hfBytes
+  const hfGroups=useMemo(()=>{
+    const groups=new Map<string,HuggingFaceInventoryEntry[]>()
+    for(const entry of hfEntries){
+      const key=entry.repo??'Unrecognized cache entries'
+      const group=groups.get(key)??[]
+      group.push(entry);groups.set(key,group)
+    }
+    return [...groups]
+  },[hfEntries])
+  const otherRemovalDisabled=loading||storageBusy||inventoryBusy||!!selectedAdapter?.isPipeline
+  const quotaPercent=quota?.quota && quota.usage!==undefined ? Math.min(100,100*quota.usage/quota.quota) : null
   const recentTelemetry = telemetry.slice(-4).reverse()
   const tartGuide = getTartGuideMessage({
     selectedModelName: selectedAdapter?.metadata.name ?? null,
@@ -269,7 +330,7 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
       <header className="integrated-header">
         <div className="integrated-brand"><img src="./favicon.svg" alt=""/><strong>Lil Local</strong></div>
         <span className="integrated-session" aria-live="polite">{sessionLabel ?? 'On-device inference'}</span>
-        <button type="button" className="neo-button compact-control" aria-expanded={storageOpen} onClick={()=>setStorageOpen(v=>!v)}>Storage · {formatBytes(storedBytes)}</button>
+        <button type="button" className="neo-button compact-control" aria-expanded={storageOpen} onClick={()=>setStorageOpen(v=>!v)}>Storage · {storageOpen && !inventoryBusy && !inventoryErrors.length ? formatBytes(inventoryTotal)+(hfUnknown+libraryUnknown?'+':'') : 'inspect'}</button>
       </header>
       <div className={`integrated-layout ${selectedAdapter?'has-selection':''}`}>
         {storageOpen && <section className="integrated-storage" aria-label="Local storage"><div className="tool-heading"><h2>Local storage</h2><button className="neo-button compact-control" onClick={()=>{setStorageOpen(false);setPendingRemoval(null)}}>Close</button></div>
@@ -279,27 +340,56 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
               <div><strong>{storedModels.length}</strong><span>Stored models</span></div>
               <div><strong>{formatBytes(orphanedBytes)}</strong><span>Previous-source or unverified files</span></div>
             </div>
-            <p className="my-4 text-xs text-on-surface-variant">This inventory covers the model-library cache. Other pipelines may keep their own files.</p>
+            <div className="my-3 flex flex-wrap items-center gap-2">
+              <strong>{formatBytes(inventoryTotal)}{hfUnknown+libraryUnknown?'+':''} listed</strong>
+              <button type="button" className="neo-button compact-control" disabled={inventoryBusy||storageBusy} onClick={()=>void refreshInventory()}>Refresh inventory</button>
+              {inventoryBusy&&<span role="status">Inspecting storage…</span>}
+            </div>
+            {quotaPercent!==null&&<div className="my-3 text-xs text-on-surface-variant">
+              <p>Origin storage estimate: {formatBytes(quota!.usage!)} / {formatBytes(quota!.quota!)} ({quotaPercent.toFixed(1)}%)</p>
+              <progress aria-label="Browser origin storage usage" className="w-full" max={100} value={quotaPercent}/>
+            </div>}
+            <p className="my-2 text-xs text-on-surface-variant">Cache sizes use recorded headers; OPFS uses file sizes. {hfUnknown+libraryUnknown} entries have unknown size. Browser quota includes other origin data and overhead. In-memory models and other caches are not included.</p>
+            {inventoryErrors.map(message=><p key={message} role="status" className="text-xs text-error">{message}</p>)}
+            {removalError&&<p role="alert" className="text-xs text-error">{removalError}</p>}
+            <h2 className="mt-3 text-base font-semibold">Model library · {formatBytes(storedBytes+orphanedBytes)}{libraryUnknown?'+':''}</h2>
             {storedModels.length===0 && <p className="text-sm text-on-surface-muted">No downloads recorded for this model source.</p>}
             {storedModels.map(model=><div className="storage-row" key={model.modelId}>
-              <span>{adapters.find(a=>a.modelId===model.modelId)?.metadata.name??model.modelId}<small>{formatBytes(model.bytes)} · {model.assets} assets</small></span>
+              <span>{adapters.find(a=>a.modelId===model.modelId)?.metadata.name??model.modelId}<small>{formatBytes(model.bytes)}{model.unknownSizeAssets?'+':''} · {model.assets} assets</small></span>
               <button className="neo-button p-2 text-error" disabled={storageBusy || loading} aria-label={'Remove '+model.modelId} onClick={()=>setPendingRemoval({kind:'stored',id:model.modelId})}><Delete2Regular className="h-4 w-4"/></button>
             </div>)}
             {orphanedModels.length > 0 && <div className="mt-4">
               <h2 className="text-base font-semibold">Previous-source downloads</h2>
               {orphanedModels.map(model=><div className="storage-row" key={model.modelId}>
-                <span>{model.modelId}<small>{formatBytes(model.bytes)}{model.unverified?' · Unverified':''}</small></span>
+                <span>{model.modelId}<small>{formatBytes(model.bytes)}{model.unknownSizeAssets?'+':''}{model.unverified?' · Unverified':''}</small></span>
                 <button className="neo-button px-3 py-2 text-error" disabled={storageBusy || loading || model.unverified} onClick={()=>setPendingRemoval({kind:'orphan',id:model.modelId})}>Remove</button>
               </div>)}
             </div>}
             {(storedModels.length>0 || orphanedModels.length>0) && <button className="neo-button mt-4 px-3 py-2 text-error" disabled={loading || storageBusy} onClick={()=>setPendingRemoval({kind:'all'})}>Clear downloaded models</button>}
+            <h2 className="mt-4 text-base font-semibold">OPFS model files · {formatBytes(opfsBytes)}</h2>
+            {!opfsEntries.length&&!inventoryBusy&&<p className="text-xs text-on-surface-muted">No listed OPFS files.</p>}
+            {opfsEntries.map(entry=><div className="storage-row" key={entry.fileName}>
+              <span>{entry.key}<small>{formatBytes(entry.bytes)}</small></span>
+              <button type="button" className="neo-button px-3 py-2 text-error" disabled={otherRemovalDisabled} aria-label={'Remove OPFS '+entry.key} onClick={()=>setPendingRemoval({kind:'opfs',id:entry.fileName,label:entry.key})}>Remove</button>
+            </div>)}
+            <h2 className="mt-4 text-base font-semibold">Transformers cache · {formatBytes(hfBytes)}{hfUnknown?'+':''}</h2>
+            {!hfEntries.length&&!inventoryBusy&&<p className="text-xs text-on-surface-muted">No listed Transformers files.</p>}
+            {hfGroups.map(([repo,entries])=><details key={repo} className="mt-2">
+              <summary className="cursor-pointer text-sm">{repo} · {entries.length} files · {formatBytes(entries.reduce((sum,entry)=>sum+(entry.bytes??0),0))}{entries.some(entry=>entry.bytes===null)?'+':''}</summary>
+              {entries.map((entry,index)=><div className="storage-row" key={entry.url+index}>
+                <span>{entry.path}<small>{entry.revision??'Unknown origin'} · {entry.bytes===null?'Size unknown':formatBytes(entry.bytes)}</small></span>
+                {entry.repo&&<button type="button" className="neo-button px-3 py-2 text-error" disabled={otherRemovalDisabled} aria-label={'Remove Transformers '+entry.repo+'/'+entry.revision+'/'+entry.path} onClick={()=>setPendingRemoval({kind:'hf',id:entry.url,label:entry.repo+'/'+entry.revision+'/'+entry.path})}>Remove</button>}
+              </div>)}
+            </details>)}
+            {selectedAdapter?.isPipeline&&<p className="mt-2 text-xs text-on-surface-muted">Select a generic model first to close the dedicated workspace before removing OPFS or Transformers files.</p>}
             {pendingRemoval && <div className="neo-alert mt-4 p-4" role="alert">
-              <p className="font-semibold">Remove {pendingRemoval.kind==='all'?'all model-library downloads':pendingRemoval.id}?</p>
-              <p className="mt-1 text-sm">You will need to download these files again to use them.</p>
+              <p className="font-semibold">Remove {pendingRemoval.kind==='all'?'all model-library downloads':pendingRemoval.label??pendingRemoval.id}?</p>
+              <p className="mt-1 text-sm">{pendingRemoval.kind==='opfs'?'You may need to re-import this local file to use it again.':'You will need to download these files again to use them.'}</p>
               <div className="mt-3 flex flex-wrap gap-2"><button className="neo-button px-4 py-2" onClick={()=>setPendingRemoval(null)}>Cancel</button>
-                <button className="neo-button px-4 py-2 text-error" disabled={storageBusy || loading} onClick={()=>{
+                <button className="neo-button px-4 py-2 text-error" disabled={storageBusy || loading || ((pendingRemoval.kind==='opfs'||pendingRemoval.kind==='hf')&&otherRemovalDisabled)} onClick={()=>{
                   const request=pendingRemoval;setPendingRemoval(null)
-                  if(request.kind==='all') void handleClearStored()
+                  if((request.kind==='opfs'||request.kind==='hf')&&request.id)void handleRemoveOther(request.kind,request.id)
+                  else if(request.kind==='all') void handleClearStored()
                   else if(request.kind==='orphan' && request.id) void handleRemoveOrphaned(request.id)
                   else if(request.id) void handleRemoveStored(request.id)
                 }}>Confirm removal</button></div>

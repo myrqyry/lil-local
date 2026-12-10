@@ -17,6 +17,7 @@ const HF = 'https://huggingface.co/'
 interface FakeEntry {
   url: string
   bytes: number
+  omitSize?: boolean
   assetUrl: string
   base?: string
   path?: string
@@ -45,7 +46,7 @@ function cache() {
       if (!entry) return undefined
       const response = new Response(entry.body ?? new Uint8Array(entry.bytes), {
         headers: {
-          'x-lil-tart-bytes': String(entry.bytes),
+          ...(entry.omitSize ? {} : {'x-lil-tart-bytes': String(entry.bytes)}),
           ...(entry.sha256 ? { 'x-lil-local-sha256': entry.sha256 } : {}),
           'x-lil-tart-asset-url': entry.assetUrl,
           ...(entry.base ? { 'x-lil-tart-base': entry.base } : {}),
@@ -78,6 +79,7 @@ function cache() {
 beforeEach(() => {
   seed([])
   const storage = {
+    has: async () => true,
     open: async () => cache(),
     delete: async () => true,
   }
@@ -114,6 +116,15 @@ describe('listStoredModels', () => {
 
     // One usable model worth 500 bytes, not a phantom 1000.
     expect(stored).toEqual([{ modelId, bytes: 500, assets: 1 }])
+  })
+
+  it('keeps missing size metadata distinct from zero and surfaces strict inventory failures',async()=>{
+    const assetUrl=HF+'weights.bin'
+    seed([{url:cacheKeyUrl('unknown-size',assetUrl),bytes:3,assetUrl,path:'weights.bin',omitSize:true}])
+    expect(await listStoredModels(HF,true)).toEqual([{modelId:'unknown-size',bytes:0,assets:1,unknownSizeAssets:1}])
+    vi.stubGlobal('caches',{has:async()=>{throw Error('storage denied')}})
+    await expect(listStoredModels(HF,true)).rejects.toThrow('storage denied')
+    expect(await listStoredModels(HF)).toEqual([])
   })
 
   it('reports nothing when every entry belongs to a different base', async () => {
