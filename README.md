@@ -695,3 +695,5 @@ Optional [native Pix2Pix shader verification](tools/vgpu/README.md) checks the n
 The model-specific catalog entrypoints `@lil-local/depth-estimation/asset-catalog` and `@lil-local/image-segmentation/asset-catalog` expose pinned repository revisions, file sizes and digests without importing an inference engine. Catalog availability does not certify every model variant on every backend. Octobit is the first downstream consumer of these narrow entrypoints. See `docs/verification/2026-11-26-shared-asset-acquisition.md`.
 
 - [Optional Bark Small native speech bridge](docs/bark-native.md) — reuse the local Voxa/Sound worker; loopback-only, explicit opt-in.
+
+- [GTCRN local speech enhancement](docs/gtcrn-wasm.md) — optional Sherpa WASM, before/after playback and WAV export; no native bridge or cloud inference.

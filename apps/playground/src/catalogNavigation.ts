@@ -32,7 +32,7 @@ export function sortCatalog(adapters: readonly ModelAdapter[], loadedId: string|
 
 export const TASK_GROUPS = [
   {label:'Text', tasks:['Chat & generate text','Multimodal chat','Identify language','Read text in images','Find related content','Create embeddings','Rerank results','Make decisions','Classify text','Check grammar','Detect private information','Check content policy']},
-  {label:'Audio', tasks:['Transcribe speech','Synthesize speech','Recognize sounds','Spot keywords','Detect pitch','Transcribe music','Generate music','Audio codec']},
+  {label:'Audio', tasks:['Transcribe speech','Synthesize speech','Enhance speech','Recognize sounds','Spot keywords','Detect pitch','Transcribe music','Generate music','Audio codec']},
   {label:'Images & video', tasks:['Detect objects','Track landmarks','Segment images','Interactive masks','Remove backgrounds','Estimate depth','Estimate geometry','Classify images','Visual attention','Detect lines','Upscale images','Restore images','Inpaint images','Stylize images','Translate images']},
   {label:'Components', tasks:['Pipeline components','Other tools']},
 ] as const
@@ -51,6 +51,7 @@ export function modelTasks(adapter: ModelAdapter): ModelTask[] {
     'magic-touch-v2-mediapipe':['Interactive masks'],
     'pix2pix-edges2shoes-webgpu':['Translate images'],
     'neural-resonator-local':['Generate music'],
+    'gtcrn-sherpa-wasm':['Enhance speech'],
     'bonsai2-2b-onnx-webgpu-candidate':['Chat & generate text'],
     'tipsv2-b14-dpt':['Estimate depth','Estimate geometry','Segment images'],
     'u2net-salient':['Visual attention','Segment images'],
