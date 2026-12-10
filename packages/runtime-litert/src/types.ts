@@ -56,6 +56,8 @@ export interface LiteRtPreflightResult extends LiteRtModelInfo {
 export interface LiteRtRuntimeOptions {
   packageName?: string
   assetBase?: string
+  /** Explicitly accept the already-initialized realm-wide LiteRT module, if present. */
+  reuseInitializedRuntime?: boolean
   backend?: BackendPreference
   assets: RuntimeContext['assets']
   signal?: AbortSignal

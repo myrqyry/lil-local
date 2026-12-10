@@ -55,8 +55,13 @@ describe('workspace package boundaries', () => {
   it('keeps the playground on the shared managed runtime instead of rebuilding LiteRT plumbing', async () => {
     const runner = await text('apps/playground/src/hooks/useModelRunner.ts')
     expect(runner).toContain("from '@lil-local/runtime-litert'")
-    expect(runner).toContain('createLiteRtRuntime')
-    expect(runner).not.toMatch(/\bloadLiteRt\b|\bloadAndCompile\b/)
+    const engine = await text('apps/playground/src/workers/litertEngine.ts')
+    const worker = await text('apps/playground/src/workers/litertRunner.worker.ts')
+    expect(runner).toContain('createRunnerSession')
+    expect(engine).toContain("from '@lil-local/runtime-litert'")
+    expect(engine).toContain('createLiteRtRuntime')
+    expect(worker).toContain('DirectLiteRtSession')
+    expect([runner, engine, worker].join('\n')).not.toMatch(/\bloadLiteRt\b|\bloadAndCompile\b/)
   })
 
   it('keeps managed runtime policy generic and product-independent', async () => {

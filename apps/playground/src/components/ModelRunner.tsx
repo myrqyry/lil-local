@@ -573,7 +573,7 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
                             <div>
                               <p className="text-xs font-semibold text-on-surface">Session proof</p>
                               <p className="mt-0.5 text-[11px] text-on-surface-variant">
-                                selected {runtimePathProof.selectedBackend.toUpperCase()} · {runtimePathProof.graphBackends.length} graph {runtimePathProof.graphBackends.length === 1 ? 'path' : 'paths'}
+                                selected {runtimePathProof.selectedBackend.toUpperCase()} · {runtimePathProof.executionContext==='worker'?'worker thread':'direct runtime'} · {runtimePathProof.graphBackends.length} graph {runtimePathProof.graphBackends.length === 1 ? 'path' : 'paths'}
                               </p>
                             </div>
                             <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">

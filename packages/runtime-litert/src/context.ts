@@ -1,6 +1,7 @@
 import {
   loadAndCompile,
   loadLiteRt,
+  getGlobalLiteRtPromise,
   setWebGpuDevice,
   Tensor,
   type CompiledModel,
@@ -677,7 +678,8 @@ class LiteRtRuntimeManager implements ManagedLiteRtRuntime {
 
 export async function createLiteRtRuntime(options: LiteRtRuntimeOptions): Promise<ManagedLiteRtRuntimeContext> {
   try {
-    await loadLiteRt(new URL('wasm/', runtimeBase(options.assetBase)).href, { jspi: true })
+    const existing=options.reuseInitializedRuntime ? getGlobalLiteRtPromise() : undefined
+    await (existing ?? loadLiteRt(new URL('wasm/', runtimeBase(options.assetBase)).href, { jspi: true }))
   } catch (cause) {
     throw new InferenceError('BACKEND_UNAVAILABLE', `Failed to load LiteRT runtime: ${String(cause)}`, { cause })
   }

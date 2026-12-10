@@ -19,6 +19,8 @@ try{
    navigator.gpu.requestAdapter=(...args)=>{globalThis.__receiptAdapterQueries++;return original(...args)}
   }
  })
+ const direct=process.env.CREPE_DIRECT==='1'
+ if(direct)await page.addInitScript(()=>{globalThis.Worker=undefined})
  const admissionFixture=process.env.CREPE_ADMISSION==='1'
  if(admissionFixture){
   // Real browser Worker + production worker client; only the old Gemma
@@ -122,6 +124,7 @@ try{
  assert.equal(receipt.schemaVersion,2)
  assert.equal(receipt.substrateId,'litertjs')
  assert.equal(receipt.resolvedBackend,'wasm')
+ assert.equal(receipt.litertProof.executionContext,direct?'direct':'worker')
  assert.ok(receipt.environment.userAgent)
  assert.equal(receipt.environment.wasm.simd,true)
  assert.ok(receipt.timings.inferenceMs>=0)
@@ -135,6 +138,52 @@ try{
  assert.equal(asset.bytes,actualModel.length)
  assert.equal(asset.evidence,'observed-digest')
  console.log('CREPE_RECEIPT_PASS',JSON.stringify({schemaVersion:receipt.schemaVersion,backend:receipt.resolvedBackend,environment:receipt.environment,asset,events:receipt.litertProof.inferenceEvents.length}))
+ if(process.env.CREPE_RELOAD==='1'){
+  await page.getByRole('button',{name:'Unload model',exact:true}).click()
+  await page.getByRole('button',{name:/^Load CREPE/}).click()
+  await page.getByRole('button',{name:/Run Inference · WASM/}).waitFor({timeout:30000})
+  await page.locator('#model-tool input[type=file]').setInputFiles({name:'pitch.wav',mimeType:'audio/wav',buffer:wav})
+  await page.getByText('0.30 s · 16 kHz mono').waitFor()
+  await page.getByRole('button',{name:/Run Inference · WASM/}).click()
+  await page.getByTestId('pitch-summary').waitFor({timeout:30000})
+  assert.equal(requests,1,'reload should reuse the model-library cache')
+  console.log('CREPE_RELOAD_PASS',direct?'direct':'worker')
+ }
+ if(process.env.CREPE_RESPONSIVENESS==='1'){
+  const sampleCount=160000
+  const longWav=Buffer.alloc(44+sampleCount*2)
+  wav.copy(longWav,0,0,44)
+  longWav.writeUInt32LE(longWav.length-8,4)
+  longWav.writeUInt32LE(sampleCount*2,40)
+  for(let i=0;i<sampleCount;i++)longWav.writeInt16LE(Math.round(10000*Math.sin(i*2*Math.PI*440/16000)),44+2*i)
+  await page.locator('#model-tool input[type=file]').setInputFiles({name:'long-pitch.wav',mimeType:'audio/wav',buffer:longWav})
+  await page.getByText('10.00 s · 16 kHz mono').waitFor()
+  await page.evaluate(()=>{
+   const state=globalThis.__frameProbe={running:true,intervals:[],start:performance.now()}
+   let previous
+   const tick=now=>{
+    if(!state.running)return
+    if(previous!==undefined)state.intervals.push(now-previous)
+    previous=now;requestAnimationFrame(tick)
+   }
+   requestAnimationFrame(tick)
+  })
+  await page.getByRole('button',{name:/Run Inference · WASM/}).click()
+  await page.getByTestId('pitch-summary').filter({hasText:'1000 frames'}).waitFor({timeout:180000})
+  const metrics=await page.evaluate(()=>{
+   const s=globalThis.__frameProbe;s.running=false
+   const sorted=[...s.intervals].sort((a,b)=>a-b)
+   return {wallMs:performance.now()-s.start,frames:sorted.length,maxMs:sorted.at(-1),p95Ms:sorted[Math.floor(sorted.length*.95)]}
+  })
+  console.log('CREPE_WORKER_RESPONSIVENESS',JSON.stringify(metrics))
+  assert.ok(metrics.frames>5,'expected animation frames during native inference')
+  const longReceiptEvent=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Download unified session proof JSON'}).click()
+  const longReceipt=JSON.parse(await readFile(await (await longReceiptEvent).path(),'utf8'))
+  assert.equal(longReceipt.litertProof.executionContext,'worker')
+  assert.equal(longReceipt.litertProof.telemetryPossiblyTruncated,true)
+  assert.ok(metrics.maxMs<50,'Main-thread rAF gap exceeded 50 ms: '+JSON.stringify(metrics))
+ }
  assert.deepEqual(errors,[])
  assert.ok(requests>0)
  if(process.env.CREPE_EVIDENCE){await writeFile(process.env.CREPE_EVIDENCE+'/browser-contour.csv',csv);await page.screenshot({path:process.env.CREPE_EVIDENCE+'/browser-contour.png',fullPage:true})}

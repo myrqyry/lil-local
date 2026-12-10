@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { loadAndCompile, loadLiteRt, setWebGpuDevice } from '@litertjs/core'
+import { loadAndCompile, loadLiteRt, setWebGpuDevice, getGlobalLiteRtPromise } from '@litertjs/core'
 import { createLiteRtRuntime } from './context'
 
 vi.mock('@litertjs/core', async () => {
   const actual = await vi.importActual<typeof import('@litertjs/core')>('@litertjs/core')
-  return { ...actual, loadLiteRt: vi.fn().mockResolvedValue({}), loadAndCompile: vi.fn().mockResolvedValue({}), setWebGpuDevice: vi.fn() }
+  return { ...actual, getGlobalLiteRtPromise: vi.fn(), loadLiteRt: vi.fn().mockResolvedValue({}), loadAndCompile: vi.fn().mockResolvedValue({}), setWebGpuDevice: vi.fn() }
 })
 
 describe('createLiteRtRuntime', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getGlobalLiteRtPromise).mockReturnValue(undefined)
     vi.stubGlobal('navigator', {})
   })
 
@@ -37,6 +38,20 @@ describe('createLiteRtRuntime', () => {
       'https://cdn.jsdelivr.net/npm/@litertjs/core@2.6.0/wasm/',
       { jspi: true },
     )
+  })
+
+  it('explicitly reuses an initialized LiteRT module for sequential independent sessions', async () => {
+    const existing=Promise.resolve({} as never)
+    vi.mocked(getGlobalLiteRtPromise).mockReturnValue(existing)
+    vi.mocked(loadLiteRt).mockRejectedValueOnce(new Error('LiteRT is already loading / loaded.'))
+    const options={backend:'wasm' as const,assets:{resolve:vi.fn()},reuseInitializedRuntime:true}
+    const first=await createLiteRtRuntime(options)
+    await first.liteRt.disposeAsync()
+    const second=await createLiteRtRuntime(options)
+    expect(second.backend).toBe('wasm')
+    expect(loadLiteRt).not.toHaveBeenCalled()
+    // Existing callers still reject duplicate initialization by default.
+    await expect(createLiteRtRuntime({assets:options.assets})).rejects.toThrow(/already loading/)
   })
 
   it('falls back to WASM when WebGPU has no usable adapter', async () => {

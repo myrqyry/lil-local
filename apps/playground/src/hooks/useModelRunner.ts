@@ -1,28 +1,22 @@
 import {workspaceAdmission,type WorkspaceLease} from '../workspaceAdmission'
-import { copyFloatTensor } from '../numericTensor'
-import { withTensorScope } from './tensorScope'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
-  createLiteRtRuntime,
   type BackendPreference,
   type LiteRtModelInfo,
   type LiteRtPreflightResult,
   type LiteRtTelemetryRecord,
-  type ManagedLiteRtRuntimeContext,
 } from '@lil-local/runtime-litert'
-import type { Tensor } from '@litertjs/core'
-import type { InferenceContext, ModelAdapter, TensorSpec } from '../adapters/types'
-import { createModelLibraryAssetResolver, registerModelAssets } from '../modelStorage'
-import { createSha256Hasher } from '@lil-local/browser-cache/verified'
-import { getSessionEnvironment, type SessionAssetProvenance } from '../runtimePathReceipt'
+import type { ModelAdapter, TensorSpec } from '../adapters/types'
+import {registerModelAssets} from '../modelStorage'
+import {createRunnerSession,type RunnerSession} from '../workers/litertSession'
+import {errorMessage} from '../workers/litertEngine'
+import type {RunnerState} from '../workers/litertProtocol'
+import { getSessionEnvironment } from '../runtimePathReceipt'
 import {
   createRuntimePathProof,
-  telemetryWindowSince,
   type RuntimeOperation,
   type RuntimePathProof,
 } from '../runtimePathProof'
-
-const SESSION_TELEMETRY_LIMIT = 256
 
 export type Accelerator = BackendPreference
 
@@ -61,42 +55,6 @@ function pageBase(): string {
   return 'http://localhost/'
 }
 
-function normalizeOutputs(
-  result: Tensor[] | Record<string, Tensor>,
-  specs: TensorSpec[],
-): Record<string, Tensor> {
-  if (!Array.isArray(result)) return result
-  return Object.fromEntries(
-    result
-      .map((tensor, index) => [specs[index]?.name ?? `output_${index}`, tensor] as const),
-  )
-}
-
-function typedInput(value: unknown): Float32Array | Int32Array | Int8Array | Uint8Array | null {
-  if (value instanceof Float32Array) return value
-  if (value instanceof Int32Array) return value
-  if (value instanceof Int8Array) return value
-  if (value instanceof Uint8Array) return value
-  return null
-}
-
-function errorMessage(error: unknown): string {
-  if (!(error instanceof Error)) return String(error)
-  const cause = (error as Error & { cause?: unknown }).cause
-  return cause ? `${error.message}: ${cause instanceof Error ? cause.message : String(cause)}` : error.message
-}
-
-function graphAccelerator(adapter: ModelAdapter, graph: string, requested: Accelerator): Accelerator {
-  if (graph === 'main') return adapter.requiredBackend ?? requested
-  return adapter.graphs?.find((entry) => entry.name === graph)?.requiredBackend ?? requested
-}
-
-function webNNOptionsFor(target: Accelerator) {
-  return target === 'webnn' || target === 'auto'
-    ? { devicePreference: 'npu' as const, powerPreference: 'high-performance' as const }
-    : undefined
-}
-
 export function useModelRunner(): UseModelRunnerReturn {
   const [outputs, setOutputs] = useState<Record<string, unknown> | null>(null)
   const [outputTensors, setOutputTensors] = useState<Record<string, RawTensor> | null>(null)
@@ -114,7 +72,7 @@ export function useModelRunner(): UseModelRunnerReturn {
   const [modelBase, setModelBase] = useState(pageBase())
   const loading = operation !== 'idle'
 
-  const runtimePromiseRef = useRef<Promise<ManagedLiteRtRuntimeContext> | null>(null)
+  const runtimePromiseRef = useRef<RunnerSession | null>(null)
   const adapterRef = useRef<ModelAdapter | null>(null)
   const loadControllerRef = useRef<AbortController | null>(null)
   const requestIdRef = useRef(0)
@@ -146,8 +104,7 @@ export function useModelRunner(): UseModelRunnerReturn {
     const completion=(async()=>{
       await operation
       // Runtime creation itself may have failed before an instance existed.
-      const context=await runtime?.catch(()=>undefined)
-      await context?.liteRt.disposeAsync()
+      await runtime?.dispose()
     })()
     const retirement=admission ? admission.then(
       lease=>lease.releaseAfter(completion),
@@ -156,60 +113,11 @@ export function useModelRunner(): UseModelRunnerReturn {
     retirementRef.current=retirement
     return retirement
   },[])
-  const assetEvidenceRef = useRef(new Map<string, SessionAssetProvenance>())
-  const graphEvidencePaths = useRef(new Set<string>())
-
-  const ensureRuntime = useCallback(() => {
-    if (!runtimePromiseRef.current) {
-      const assets = createModelLibraryAssetResolver(modelBase)
-      const evidence = new Map<string, SessionAssetProvenance>()
-      assetEvidenceRef.current = evidence
-      runtimePromiseRef.current = createLiteRtRuntime({
-        backend: 'auto',
-        assets: {
-          ...assets,
-          async resolve(asset, options) {
-            const bytes = await assets.resolve(asset, options)
-            if (!graphEvidencePaths.current.has(asset.path)) return bytes
-            // The digest describes the actual bytes returned to this runtime;
-            // without a publisher pin it is not a verification verdict.
-            const observation: SessionAssetProvenance = {path:asset.path,bytes:bytes.byteLength,evidence:'observed-bytes'}
-            try {
-              const hash = createSha256Hasher()
-              // Keep large diagnostic hashes cooperative and avoid copying the
-              // checkpoint. This is load-time work, never repeated per inference.
-              const view = new Uint8Array(bytes)
-              const chunkBytes = 8 * 1024 * 1024
-              for (let offset = 0; offset < view.length; offset += chunkBytes) {
-                options?.signal?.throwIfAborted()
-                hash.update(view.subarray(offset, offset + chunkBytes))
-                if (offset + chunkBytes < view.length) await new Promise<void>(resolve => setTimeout(resolve, 0))
-              }
-              observation.sha256 = hash.digestHex()
-              observation.evidence = 'observed-digest'
-            } catch { /* evidence collection must not prevent loading */ }
-            evidence.set(asset.path, observation)
-            return bytes
-          },
-        },
-        telemetryLimit: SESSION_TELEMETRY_LIMIT,
-      }).catch((cause) => {
-        runtimePromiseRef.current = null
-        throw cause
-      })
-    }
-    return runtimePromiseRef.current
-  }, [modelBase])
-
-  const refreshRuntimeState = useCallback((runtime: ManagedLiteRtRuntimeContext, adapter: ModelAdapter, target: Accelerator) => {
-    const effectiveTarget = graphAccelerator(adapter, 'main', target)
-    const info = runtime.liteRt.getModelInfo(adapter.metadata.modelPath, { accelerator: effectiveTarget }) ?? null
-    const nextTelemetry = runtime.liteRt.getTelemetry()
-    setModelInfo(info)
-    setResolvedAccelerator(info?.resolvedBackend ?? runtime.backend)
-    setTelemetry(nextTelemetry)
-    return { info, telemetry: nextTelemetry }
-  }, [])
+  const refreshRuntimeState=useCallback((state:RunnerState)=>{
+    setModelInfo(state.info)
+    setResolvedAccelerator(state.backend)
+    setTelemetry(state.telemetry)
+  },[])
 
   const loadModel = useCallback(async (adapter: ModelAdapter, acc?: Accelerator) => {
     const target = acc ?? accelerator
@@ -236,32 +144,18 @@ export function useModelRunner(): UseModelRunnerReturn {
       admissionRef.current=admission
       await admission
       if(requestId!==requestIdRef.current || controller.signal.aborted)return
-      const graphEntries = [
-        { name: 'main', modelPath: adapter.metadata.modelPath },
-        ...(adapter.graphs ?? []),
-      ]
-      const graphPaths = graphEntries.map((graph) => graph.modelPath)
-      graphEvidencePaths.current = new Set(graphPaths)
-      registerModelAssets(adapter.modelId, graphPaths)
-      const runtime = await ensureRuntime()
-      if (requestId !== requestIdRef.current || controller.signal.aborted) return
-
-      for (const graph of graphEntries) {
-        const effectiveTarget = graphAccelerator(adapter, graph.name, target)
-        await runtime.liteRt.loadModel(graph.modelPath, {
-          accelerator: effectiveTarget,
-          signal: controller.signal,
-          webNNOptions: webNNOptionsFor(effectiveTarget),
-          onProgress: (progress) => setDownloadProgress(progress),
-        })
-      }
-
+      registerModelAssets(adapter.modelId,[adapter.metadata.modelPath,...(adapter.graphs??[]).map(graph=>graph.modelPath)])
+      const runtime=createRunnerSession(adapter,target)
+      runtimePromiseRef.current=runtime
+      const state=await runtime.load(new URL(modelBase,pageBase()).href,adapter,target,progress=>{
+        if(requestId===requestIdRef.current)setDownloadProgress(progress)
+      },controller.signal)
       if (requestId !== requestIdRef.current || controller.signal.aborted) return
       adapterRef.current = adapter
       setAccelerator(target)
       setLoaded(true)
       void getSessionEnvironment()
-      refreshRuntimeState(runtime, adapter, target)
+      refreshRuntimeState(state)
     } catch (cause) {
       if (requestId !== requestIdRef.current) return
       if (controller.signal.aborted) return
@@ -278,7 +172,7 @@ export function useModelRunner(): UseModelRunnerReturn {
         if(requestId===requestIdRef.current)setOperation('idle')
       }
     }
-  }, [accelerator, ensureRuntime, refreshRuntimeState, retireRuntime, beginOperation])
+  }, [accelerator, modelBase, refreshRuntimeState, retireRuntime, beginOperation])
 
   const unloadModel = useCallback(async () => {
     const requestId=++requestIdRef.current
@@ -318,84 +212,28 @@ export function useModelRunner(): UseModelRunnerReturn {
     setRuntimePathProof(null)
     setError(null)
     try {
-      const runtime = await ensureRuntime()
-      const telemetryBefore = runtime.liteRt.getTelemetry()
-      const { parsed, raw } = await withTensorScope(async scope => {
-        if (adapter.run) {
-          const ctx: InferenceContext = {
-            predict: async (graph, inputs, signature) => {
-              const graphPath = graph === 'main'
-                ? adapter.metadata.modelPath
-                : adapter.graphs?.find((entry) => entry.name === graph)?.modelPath
-              if (!graphPath) throw new Error(`Unknown graph '${graph}' for ${adapter.modelId}`)
-              const effectiveTarget = graphAccelerator(adapter, graph, accelerator)
-              const options = {
-                accelerator: effectiveTarget,
-                label: `playground:${adapter.modelId}:${graph}`,
-                webNNOptions: webNNOptionsFor(effectiveTarget),
-              }
-              scope.trackRecord(inputs)
-              const result = signature
-                ? await runtime.liteRt.predictWithSignature(graphPath, signature, inputs, options)
-                : await runtime.liteRt.predict(graphPath, inputs, options)
-              return scope.trackRecord(normalizeOutputs(result, []))
-            },
-            createTensor: (data, shape) => scope.track(runtime.liteRt.createTensor(data, shape)),
-            releaseTensor: tensor => scope.release(tensor),
-          }
-          return { parsed: await adapter.run(values, ctx), raw: null }
-        } else {
-          let inputs = adapter.prepareInputs(values)
-          if (!Object.keys(inputs).length && Object.keys(values).length) {
-            inputs = {}
-            for (const spec of adapter.inputSpecs) {
-              const data = typedInput(values[spec.name])
-              if (data) inputs[spec.name] = scope.track(runtime.liteRt.createTensor(data, spec.shape))
-            }
-          }
-
-          // A caller-supplied tensor is borrowed; only adapter-created inputs are owned.
-          const borrowed = new Set(Object.values(values))
-          for (const tensor of Object.values(inputs)) if (!borrowed.has(tensor)) scope.track(tensor)
-          const effectiveTarget = graphAccelerator(adapter, 'main', accelerator)
-          const result = await runtime.liteRt.predict(adapter.metadata.modelPath, inputs, {
-            accelerator: effectiveTarget,
-            label: `playground:${adapter.modelId}`,
-            webNNOptions: webNNOptionsFor(effectiveTarget),
-          })
-          const outputRecord = normalizeOutputs(result, adapter.outputSpecs)
-          for (const tensor of Object.values(outputRecord)) if (!borrowed.has(tensor)) scope.track(tensor)
-          const parsed = await adapter.parseOutputs(outputRecord)
-
-          const raw: Record<string, RawTensor> = {}
-          for (const spec of adapter.outputSpecs) {
-            const tensor = outputRecord[spec.name]
-            if (!tensor) continue
-            const data = await tensor.data()
-            raw[spec.name] = { data: copyFloatTensor(data), shape: spec.shape }
-          }
-          return { parsed, raw }
-        }
-      })
+      const runtime=runtimePromiseRef.current
+      if(!runtime)throw new Error('No runtime loaded')
+      const result=await runtime.run(values)
+      const {parsed,raw}=result
       if (requestId !== requestIdRef.current || adapterRef.current !== adapter) return
       setOutputTensors(raw)
       setOutputSpecs(raw ? adapter.outputSpecs : [])
       setOutputs(parsed)
-      const runtimeState = refreshRuntimeState(runtime, adapter, accelerator)
-      const window = telemetryWindowSince(telemetryBefore, runtimeState.telemetry, SESSION_TELEMETRY_LIMIT)
+      refreshRuntimeState(result)
       const environment = await getSessionEnvironment()
       if (adapterRef.current !== adapter || requestId !== requestIdRef.current) return
       setRuntimePathProof(createRuntimePathProof({
         adapter,
         selectedBackend: accelerator,
-        modelInfo: runtimeState.info,
-        telemetry: runtimeState.telemetry,
-        telemetryStart: window.start,
-        telemetryPossiblyTruncated: window.possiblyTruncated,
+        modelInfo: result.info,
+        telemetry: result.telemetry,
+        telemetryStart: result.telemetryStart,
+        telemetryPossiblyTruncated: result.telemetryPossiblyTruncated,
         outputCount: Object.keys(parsed).length,
         environment,
-        assetProvenance: [adapter.metadata.modelPath, ...(adapter.graphs ?? []).map(graph => graph.modelPath)]
-          .map(path => assetEvidenceRef.current.get(path) ?? {path,evidence:'unknown' as const}),
+        assetProvenance: result.assetProvenance,
+        executionContext:runtime.executionContext,
       }))
     } catch (cause) {
       if (requestId === requestIdRef.current) setError(errorMessage(cause))
@@ -403,7 +241,7 @@ export function useModelRunner(): UseModelRunnerReturn {
       finish()
       if (requestId === requestIdRef.current) setOperation('idle')
     }
-  }, [accelerator, ensureRuntime, refreshRuntimeState, beginOperation])
+  }, [accelerator, refreshRuntimeState, beginOperation])
 
   const preflightModel = useCallback(async () => {
     if(activeOperationRef.current)return
@@ -418,22 +256,19 @@ export function useModelRunner(): UseModelRunnerReturn {
     setOperation('preflight')
     setError(null)
     try {
-      const runtime = await ensureRuntime()
-      const effectiveTarget = graphAccelerator(adapter, 'main', accelerator)
-      const result = await runtime.liteRt.preflight(adapter.metadata.modelPath, {
-        accelerator: effectiveTarget,
-        webNNOptions: webNNOptionsFor(effectiveTarget),
-      })
+      const runtime=runtimePromiseRef.current
+      if(!runtime)throw new Error('No runtime loaded')
+      const result=await runtime.preflight()
       if(requestId!==requestIdRef.current)return
-      setPreflight(result)
-      refreshRuntimeState(runtime, adapter, accelerator)
+      setPreflight(result.preflight)
+      refreshRuntimeState(result)
     } catch (cause) {
       if(requestId===requestIdRef.current)setError(errorMessage(cause))
     } finally {
       finish()
       if(requestId===requestIdRef.current)setOperation('idle')
     }
-  }, [accelerator, ensureRuntime, refreshRuntimeState, beginOperation])
+  }, [accelerator, refreshRuntimeState, beginOperation])
 
   useEffect(() => {
     return () => {

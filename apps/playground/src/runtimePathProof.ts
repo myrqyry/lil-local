@@ -40,6 +40,7 @@ export interface RuntimePathProof {
   durableVerification: ModelVerification | null
   capturedAt: string
   environment?: SessionEnvironment
+  executionContext?: 'worker'|'direct'
   assetProvenance?: readonly SessionAssetProvenance[]
 }
 
@@ -53,6 +54,7 @@ interface CreateRuntimePathProofOptions {
   outputCount: number
   capturedAt?: string
   environment?: SessionEnvironment
+  executionContext?: 'worker'|'direct'
   assetProvenance?: readonly SessionAssetProvenance[]
 }
 
@@ -143,5 +145,6 @@ export function createRuntimePathProof(options: CreateRuntimePathProofOptions): 
     capturedAt: options.capturedAt ?? new Date().toISOString(),
     environment: options.environment,
     assetProvenance: options.assetProvenance,
+    executionContext: options.executionContext,
   }
 }
