@@ -278,4 +278,82 @@ describe('manifest-verifying asset resolver', () => {
     await expect(readStream(await verifying.stream!({ id: 'model', path: 'model.bin' }))).resolves.toEqual(bytes)
     expect(inner.stream).toHaveBeenCalled()
   })
+
+  it('streams incrementally above the buffer ceiling without waiting for EOF', async () => {
+    let source!: ReadableStreamDefaultController<Uint8Array>
+    const stream = new ReadableStream<Uint8Array>({ start(c) { source = c } })
+    const update = vi.fn()
+    const digestHex = vi.fn(() => 'ab'.repeat(32))
+    const verifying = createManifestVerifyingAssetResolver(
+      { ...manifest, assets: [{ id: 'model', path: 'model.bin', bytes: 3, sha256: 'ab'.repeat(32) }] },
+      resolver({ stream: async () => stream }),
+      { maxSha256Bytes: 1, createHasher: () => ({ update, digestHex }) },
+    )
+    const reader = (await verifying.stream!({ id: 'model', path: 'model.bin' })).getReader()
+    source.enqueue(Uint8Array.of(1))
+    expect(await reader.read()).toEqual({ done: false, value: Uint8Array.of(1) })
+    expect(update).toHaveBeenCalledWith(Uint8Array.of(1))
+    expect(digestHex).not.toHaveBeenCalled()
+    source.enqueue(Uint8Array.of(2, 3))
+    source.close()
+    expect(await reader.read()).toEqual({ done: false, value: Uint8Array.of(2, 3) })
+    expect(await reader.read()).toMatchObject({ done: true })
+    expect(digestHex).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects bad digests at EOF even for unknown-size assets above the ceiling', async () => {
+    const verifying = createManifestVerifyingAssetResolver(
+      { ...manifest, assets: [{ id: 'model', path: 'model.bin', sha256: 'ab'.repeat(32) }] },
+      resolver({ stream: async () => new ReadableStream({ start(c) { c.enqueue(Uint8Array.of(1, 2, 3)); c.close() } }) }),
+      { maxSha256Bytes: 1, createHasher: () => ({ update() {}, digestHex: () => 'cd'.repeat(32) }) },
+    )
+    await expect(readStream(await verifying.stream!({ id: 'model', path: 'model.bin' })))
+      .rejects.toMatchObject({ code: 'ASSET_INTEGRITY_FAILED', asset: 'model' })
+  })
+
+  it('verifies already buffered assets above the ceiling when an incremental hasher is provided', async () => {
+    const update = vi.fn()
+    const verifying = createManifestVerifyingAssetResolver(
+      { ...manifest, assets: [{ id: 'model', path: 'model.bin', bytes: 3, sha256: 'ab'.repeat(32) }] },
+      resolver(),
+      { maxSha256Bytes: 1, createHasher: () => ({ update, digestHex: () => 'cd'.repeat(32) }) },
+    )
+    await expect(verifying.resolve({ id: 'model', path: 'model.bin' }))
+      .rejects.toMatchObject({ code: 'ASSET_INTEGRITY_FAILED' })
+    expect(update).toHaveBeenCalledWith(new Uint8Array(bytes))
+  })
+
+
+  it.each([2, 4])('rejects streamed length mismatch (%s expected bytes) with incremental hashing', async expected => {
+    const digestHex = vi.fn(() => 'ab'.repeat(32))
+    const verifying = createManifestVerifyingAssetResolver(
+      { ...manifest, assets: [{ id: 'model', path: 'model.bin', bytes: expected, sha256: 'ab'.repeat(32) }] },
+      resolver({ stream: async () => new ReadableStream({ start(c) { c.enqueue(Uint8Array.of(1, 2, 3)); c.close() } }) }),
+      { createHasher: () => ({ update() {}, digestHex }) },
+    )
+    await expect(readStream(await verifying.stream!({ id: 'model', path: 'model.bin' })))
+      .rejects.toMatchObject({ code: 'ASSET_INTEGRITY_FAILED', asset: 'model' })
+    expect(digestHex).not.toHaveBeenCalled()
+  })
+
+  it('cancels upstream when an incremental verification stream is aborted', async () => {
+    const abort = new AbortController()
+    const cancelled = vi.fn()
+    const digestHex = vi.fn(() => 'ab'.repeat(32))
+    const verifying = createManifestVerifyingAssetResolver(
+      { ...manifest, assets: [{ id: 'model', path: 'model.bin', sha256: 'ab'.repeat(32) }] },
+      resolver({ stream: async () => new ReadableStream({
+        start(c) { c.enqueue(Uint8Array.of(1)) },
+        cancel: cancelled,
+      }) }),
+      { createHasher: () => ({ update() {}, digestHex }) },
+    )
+    const reader = (await verifying.stream!({ id: 'model', path: 'model.bin' }, { signal: abort.signal })).getReader()
+    await reader.read()
+    abort.abort()
+    await expect(reader.read()).rejects.toMatchObject({ name: 'AbortError' })
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalled())
+    expect(digestHex).not.toHaveBeenCalled()
+  })
+
 })

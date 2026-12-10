@@ -1,5 +1,12 @@
 import {sha256} from '@noble/hashes/sha256';
 import {bytesToHex} from '@noble/hashes/utils';
+import type {IncrementalHasher} from '@lil-local/inference-core';
+
+/** Fresh bounded-memory SHA-256 state for manifest verification. */
+export function createSha256Hasher(): IncrementalHasher {
+ const hash=sha256.create();
+ return {update:chunk=>{hash.update(chunk);},digestHex:()=>bytesToHex(hash.digest())};
+}
 
 export type ModelFile={name:string;bytes:number;sha256:string};
 export type ModelVariant={id:string;label:string;files:ModelFile[]};
@@ -28,10 +35,10 @@ export async function removeOlderModelCache(group:ModelGroup,cache:ModelCache){
 }
 function verifiedBody(response:Response,file:ModelFile,header:string,progress:(n:number)=>void,signal?:AbortSignal){
  if(!response.ok||!response.body)throw Error(`Download failed (${response.status}): ${file.name}`);
- const hash=sha256.create();let size=0,lastProgress=0;
+ const hash=createSha256Hasher();let size=0,lastProgress=0;
  const stream=response.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({
   transform(chunk,controller){signal?.throwIfAborted();size+=chunk.byteLength;if(size>file.bytes)throw Error(`Unexpected size: ${file.name}`);hash.update(chunk);if(size-lastProgress>=1048576||size===file.bytes){lastProgress=size;progress(size);}controller.enqueue(chunk);},
-  flush(){signal?.throwIfAborted();if(size!==file.bytes||bytesToHex(hash.digest())!==file.sha256)throw Error(`Integrity check failed: ${file.name}`);},
+  flush(){signal?.throwIfAborted();if(size!==file.bytes||hash.digestHex()!==file.sha256)throw Error(`Integrity check failed: ${file.name}`);},
  }));
  return new Response(stream,{headers:{'content-type':file.name.endsWith('.json')?'application/json':'application/octet-stream','content-length':String(file.bytes),[header]:file.sha256}});
 }

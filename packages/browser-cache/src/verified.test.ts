@@ -66,3 +66,25 @@ it('accepts an existing app-specific verified header without another download',a
  expect(await api.variantStatus(group,variant,f.cache)).toBe('verified');
  await api.installModelVariant(group,variant,f.cache,f.fetch);expect(f.fetch).not.toHaveBeenCalled();
 });
+
+
+import {createManifestVerifyingAssetResolver,type ModelManifest} from '@lil-local/inference-core';
+import {createSha256Hasher} from './verified';
+
+it('verifies real incremental SHA-256 through the public manifest resolver',async()=>{
+ const payload=Uint8Array.from({length:262147},(_,i)=>i%251);
+ const expected=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',payload)),b=>b.toString(16).padStart(2,'0')).join('');
+ const asset={id:'model',path:'model.bin',bytes:payload.length,sha256:expected};
+ const manifest:ModelManifest={modelId:'test',name:'Test',version:'1',capabilities:['image-classification'],backends:{wasm:true},memory:{downloadBytes:payload.length,residentBytes:payload.length},assets:[asset]};
+ const source=(data:Uint8Array)=>new ReadableStream<Uint8Array>({
+  start(c){for(let i=0;i<data.length;i+=8191)c.enqueue(data.subarray(i,i+8191));c.close();}
+ });
+ const verify=(data:Uint8Array)=>createManifestVerifyingAssetResolver(manifest,{
+  resolve:async()=>new Uint8Array(data).buffer,stream:async()=>source(data),
+ },{maxSha256Bytes:1,createHasher:createSha256Hasher});
+ expect(new Uint8Array(await new Response(await verify(payload).stream!(asset)).arrayBuffer())).toEqual(payload);
+ expect(new Uint8Array(await verify(payload).resolve(asset))).toEqual(payload);
+ const corrupt=payload.slice();corrupt[corrupt.length-1]^=1;
+ await expect(new Response(await verify(corrupt).stream!(asset)).arrayBuffer()).rejects.toMatchObject({code:'ASSET_INTEGRITY_FAILED'});
+ await expect(verify(corrupt).resolve(asset)).rejects.toMatchObject({code:'ASSET_INTEGRITY_FAILED'});
+});

@@ -6,12 +6,22 @@ import {
   type ModelManifest,
 } from '../types'
 
+/** A fresh, synchronous SHA-256 state; update must consume bytes before returning. */
+export interface IncrementalHasher {
+  update(chunk: Uint8Array): void
+  digestHex(): string
+}
+
 export interface AssetIntegrityVerificationOptions {
   /**
    * Largest artifact that may be fully buffered for SHA-256 verification.
    * Undefined keeps strict hashing for every declared SHA-256.
+   * Applies only to the whole-buffer Web Crypto path, not an injected hasher.
    */
   maxSha256Bytes?: number
+  /** Opt in to incremental hashing, including assets above maxSha256Bytes.
+   * Stream consumers must read through EOF and discard partial results on error. */
+  createHasher?: () => IncrementalHasher
 }
 
 function assetFromManifest(manifest: ModelManifest, asset: ModelAsset): ModelAsset {
@@ -27,6 +37,7 @@ function shouldVerifySha256(
   options: AssetIntegrityVerificationOptions,
 ): boolean {
   if (asset.sha256 === undefined) return false
+  if (options.createHasher) return true
   const max = options.maxSha256Bytes
   if (max === undefined) return true
   const bytes = asset.bytes ?? actualBytes
@@ -127,6 +138,46 @@ function lengthVerifyingStream(
   })
 }
 
+function assertDigest(asset: ModelAsset, actual: string): void {
+  if (actual.toLowerCase() !== asset.sha256!.toLowerCase()) {
+    throw new InferenceError(
+      'ASSET_INTEGRITY_FAILED',
+      `${asset.id}: expected SHA-256 ${asset.sha256}, received ${actual}`,
+      { asset: asset.id, stage: 'assets' },
+    )
+  }
+}
+
+function incrementalVerifyingStream(
+  asset: ModelAsset,
+  stream: ReadableStream<Uint8Array>,
+  hasher: IncrementalHasher,
+  signal?: AbortSignal,
+): ReadableStream<Uint8Array> {
+  let total = 0
+  const expected = asset.bytes
+  return stream.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      total += chunk.byteLength
+      if (expected !== undefined && total > expected) {
+        throw new InferenceError('ASSET_INTEGRITY_FAILED',
+          `${asset.id}: expected ${expected} bytes, received more than ${expected}`,
+          { asset: asset.id, stage: 'assets' })
+      }
+      hasher.update(chunk)
+      controller.enqueue(chunk)
+    },
+    flush() {
+      if (expected !== undefined && total !== expected) {
+        throw new InferenceError('ASSET_INTEGRITY_FAILED',
+          `${asset.id}: expected ${expected} bytes, received ${total}`,
+          { asset: asset.id, stage: 'assets' })
+      }
+      assertDigest(asset, hasher.digestHex())
+    },
+  }), { signal })
+}
+
 async function sha256(buffer: ArrayBuffer): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buffer))
   return Array.from(digest, (value) => value.toString(16).padStart(2, '0')).join('')
@@ -146,13 +197,12 @@ export async function verifyAssetIntegrity(
   }
 
   if (shouldVerifySha256(asset, buffer.byteLength, options)) {
-    const actual = await sha256(buffer)
-    if (actual.toLowerCase() !== asset.sha256!.toLowerCase()) {
-      throw new InferenceError(
-        'ASSET_INTEGRITY_FAILED',
-        `${asset.id}: expected SHA-256 ${asset.sha256}, received ${actual}`,
-        { asset: asset.id, stage: 'assets' },
-      )
+    if (options.createHasher) {
+      const hasher = options.createHasher()
+      hasher.update(new Uint8Array(buffer))
+      assertDigest(asset, hasher.digestHex())
+    } else {
+      assertDigest(asset, await sha256(buffer))
     }
   }
 
@@ -176,7 +226,13 @@ export function createManifestVerifyingAssetResolver(
     stream: inner.stream
       ? async (asset: ModelAsset, options?: AssetRequestOptions): Promise<ReadableStream<Uint8Array>> => {
           const manifestAsset = assetFromManifest(manifest, asset)
+          // Construct before opening the source so a factory failure does not
+          // leave a fetched stream unattended.
+          const hasher = manifestAsset.sha256 !== undefined
+            ? verificationOptions.createHasher?.()
+            : undefined
           const stream = await inner.stream!(asset, options)
+          if (hasher) return incrementalVerifyingStream(manifestAsset, stream, hasher, options?.signal)
           if (!shouldVerifySha256(manifestAsset, undefined, verificationOptions)) {
             // Large artifacts can keep streaming without a second full buffer;
             // declared byte length is still enforced as chunks pass through.
