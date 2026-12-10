@@ -12,6 +12,8 @@ model, source, input, browser and device that were tested.
 | Overview, setup, package inventory and everyday commands | [Project README](../README.md) |
 | Supported public package APIs and single-revision Git pinning | [Package revision policy](package-revision-policy.md) |
 | Substrate architecture and backend qualification boundaries | [Web substrates](web-substrates.md) |
+| Worker execution, session evidence, storage and retirement | [Local execution guide](local-execution.md) |
+| Ten priority enhancement MVPs and actual qualification | [2026-12-10 verification matrix](verification/2026-12-10-priority-enhancements.md) |
 | **Real full Gemma E2B image/audio WebGPU browser inference; optimized web export limits** | [Gemma 4 browser qualification](verification/2026-11-08-gemma4-browser-integration.md) |
 | Historical consolidation, retained commits and unmerged branches | [Mainline reconciliation](verification/2026-11-07-mainline-reconciliation.md) |
 | Current work vs finished, archived or unqualified experiments | [Experiment dispositions](archive/2026-11-08-experiment-dispositions.md) |

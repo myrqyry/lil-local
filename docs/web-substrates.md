@@ -6,7 +6,7 @@ Lil Local is a local-first **web inference qualification lab**, not a promise th
 
 | Path | Current scope | Shared substrate runner? |
 | --- | --- | --- |
-| LiteRT.js | Existing managed model packages, WebGPU/WebNN/WASM selection, caching, preflight, scheduler, telemetry | Existing dedicated runtime remains unchanged, not migrated |
+| LiteRT.js | Existing managed model packages, WebGPU/WebNN/WASM selection, caching, preflight, scheduler, telemetry | Managed runtime retained; playground explicit-WASM audio/text worker path shares it with direct execution |
 | ONNX Runtime Web | Pinned D1 Omni 600M Q8 text-only decision path, explicitly WebGPU-requested | **Yes**, via `d1OnnxSubstrate` in the playground |
 | ONNX Runtime Web / Apple SHARP | Opt-in raw-predictor single-image → 3D Gaussian PLY. Model weights not bundled; hardware execution unqualified. | **Yes**, via public `@lil-local/sharp-onnx` / `createSharpSubstrate` |
 | Transformers.js / ONNX Depth Anything V2 Small | Revision-pinned Q8/WASM depth with actual Chromium inference and a normalized `DepthFrame`; FP16/WebGPU selection exists but is not yet runtime-qualified. | **Yes**, via public `@lil-local/depth-estimation` / `createDepthAnythingV2Substrate` |
@@ -18,7 +18,7 @@ Lil Local is a local-first **web inference qualification lab**, not a promise th
 
 ## The reusable contract
 
-`@lil-local/inference-core` exports `BrowserSubstrate`, `LoadedBrowserSubstrate`, and `BrowserSubstrateRunner` through the public entrypoint. The substrate declares its ID, model format, capabilities, requested execution backends, and an explicit `create()` loader. The loaded implementation exposes `infer(input)` and `dispose()`.
+`@lil-local/inference-core` exports `BrowserSubstrate`, `LoadedBrowserSubstrate`, and `BrowserSubstrateRunner` through the public entrypoint. The substrate declares its ID, model format, capabilities, requested execution backends, and an explicit `create()` loader. The loaded implementation exposes `infer(input, signal?)` and `dispose()`.
 
 The runner never downloads weights or starts a GPU model in its constructor. `load()` is explicit, inference is single-flight, disposal waits for active inference, and models finishing a load after disposal are released instead of becoming ready. Failures propagate. `load(onProgress, signal)` forwards an optional `AbortSignal` to `create(onProgress, signal)`; a pre-aborted signal prevents loading, and a signal aborted during loading suppresses late progress and prevents a returned model from becoming ready. That returned model is disposed **before** cancellation settles, and cleanup failures remain errors rather than unearned success claims. An unsuccessful late release locks the runner in `failed` (not `idle`) so it cannot allocate another session on top of possibly leaked resources; `dispose()` still reports the original cleanup error. This is **cooperative cancellation**, not a claim that arbitrary runtime/network/compilation operations are interruptible. A loader that ignores the signal may continue consuming resources until its pending call returns. The runner does **not** silently fall back, own a global GPU memory budget, normalize model-specific tensor ABIs, or promote verification records. Its metadata describes **requested** backends, not proof that every operation ran on the GPU.
 
@@ -33,14 +33,22 @@ The source of truth is [`packages/inference-core/src/substrate.ts`](../packages/
 | Member | Public contract | Constraint / error behavior |
 | --- | --- | --- |
 | `BrowserSubstrate<I, O, Progress>` | `id`, `format`, `capabilities`, `requestedBackends`, `create(onProgress?, signal?)` | Nonempty metadata required; requested backends are not observed backend evidence. |
-| `LoadedBrowserSubstrate<I, O>` | `infer(input): Promise<O>`, `dispose(): Promise<void>` | Model-specific I/O and underlying cleanup belong to the adapter. |
+| `LoadedBrowserSubstrate<I, O>` | `infer(input, signal?): Promise<O>`, `dispose(): Promise<void>` | Model-specific I/O and underlying cleanup belong to the adapter. |
 | `new BrowserSubstrateRunner(substrate)` | Own one session | Constructor does not load weights; invalid descriptors throw. |
 | `runner.status` | `idle`, `loading`, `ready`, `running`, `failed`, `disposing`, `disposed` | Lifecycle status is not a GPU or model-parity receipt. |
 | `runner.load(onProgress?, signal?)` | Explicit creation and optional cooperative cancellation | Only allowed in `idle`. Pre-aborted signals reject with `AbortError` before creation; late returned models are disposed before abortion settles. Failed late cleanup prevents reuse. |
-| `runner.run(input)` | Await one inference result | Requires `ready`; concurrent runs are rejected. |
+| `runner.run(input, signal?)` | Await one inference result with optional cooperative cancellation | Requires `ready`; concurrent runs are rejected. Abort rejects the caller, but the underlying native call retains the session until settlement. |
 | `runner.dispose()` | Wait for pending load/run, release model | Repeated callers share pending disposal. Cleanup failures reject; final `disposed` status alone does **not** prove successful underlying release. |
 
 The runner does not guarantee interruption of a loader that ignores `AbortSignal`, nor that computation actually ran on a requested backend. Runtime evidence must be established separately.
+
+## Playground execution and residency
+
+The app owns a page-local exclusive residency lease for generic LiteRT,
+Gemma 4, Pix2Pix and D1. Covered loads wait for retirement, not for an
+estimated VRAM budget. Production explicit-WASM audio/text adapters execute
+in a classic worker using the same managed runtime as the direct path.
+See [local execution](local-execution.md) for routing and limitations.
 
 ## LiteRT-LM JS / WASM compatibility
 

@@ -1,5 +1,7 @@
 # Awaitable worker retirement and independent admission barriers
 
+> Follow-up: [page-local residency coordination and generic LiteRT worker offload](2026-12-10-priority-enhancements.md) extend the playground lifecycle; this original receipt retains its historical scope.
+
 The public LiteRtLmWorkerClient keeps synchronous dispose() and adds disposeAsync(), returning one stable promise per client. Pending operations reject immediately, and the promise settles only after worker.terminate() is called and handlers are detached. Acknowledged native cleanup is distinguished from bounded forced termination (timeout, worker error, disposal post failure). The existing one-second fallback remains. These are observable worker lifecycle events, not GPU-memory reclamation guarantees. No worker protocol or model default changed.
 
 The shared InferenceCoordinator adds deferAdmissionUntil(completion), for independently running, bounded teardown promises. It delays future task admission until every registered promise settles, without preempting active tasks or changing queued priority/FIFO/abort semantics. Snapshot pendingReleases exists only while barriers are active; active still means executing a task. Pass independent teardown promises only, never a job queued on the same coordinator (that would deadlock). Rejections release the barrier; the original promise is returned for caller error handling.

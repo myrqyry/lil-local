@@ -1,5 +1,11 @@
 # Nemotron browser capture and lifecycle (2026-12-05)
 
+> Follow-up (2026-12-10): the client now enforces count/sample backpressure;
+> the unbounded queue statement below describes the original test state.
+> See [current package usage](../../packages/nemotron-asr/README.md) and
+> [the regression evidence](2026-12-10-priority-enhancements.md). No new
+> physical-microphone or overload qualification is claimed.
+
 ## Scope and setup
 
 Actual playground NemotronAsrPanel, browser getUserMedia, AudioContext at

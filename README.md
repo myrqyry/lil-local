@@ -170,6 +170,11 @@ synthetic fixtures; mask ranking can differ between backends.
 
 ## What it provides
 
+The ten prioritized lifecycle, integrity, evidence, storage and responsiveness
+improvements are implemented at MVP scope. See the [current execution and
+storage guide](docs/local-execution.md) and [dated qualification matrix](docs/verification/2026-12-10-priority-enhancements.md)
+for exact coverage and outstanding qualification.
+
 ### Lil Local model library
 
 The playground is a model launcher rather than a click-to-download catalog.
@@ -246,7 +251,8 @@ runtime behavior needed by real applications:
 - compile, inference, fallback, and preflight telemetry
 - bounded telemetry history
 - tensor helpers and GPU-buffer capability probing
-- safe model/runtime disposal
+- safe model/runtime disposal, including awaitable detached compilation retirement via `disposeAsync()`
+- opt-in reuse of an initialized realm-wide LiteRT module for sequential managed sessions
 
 The existing lightweight `RuntimeContext` contract remains usable by model
 packages that only need `loadModel`, `loadNpy`, and `fetchBuffer`. The managed
@@ -279,7 +285,7 @@ explicit action.
 flowchart TD
     core["@lil-local/inference-core\ncontracts · assets · receipts · validation"]
     runtime["@lil-local/runtime-litert\nLiteRT lifecycle · backends · preflight · telemetry"]
-    cache["@lil-local/browser-cache\nOPFS-backed asset caching"]
+    cache["@lil-local/browser-cache\nOPFS + verified Cache Storage helpers"]
     text["@lil-local/text-gen\nLiteRT-LM / Transformers text generation"]
     encoder["@lil-local/encoder\ntext embeddings · classification"]
     retrieval["@lil-local/retrieval\nColBERT · reranking"]
@@ -700,7 +706,7 @@ Optional [native Pix2Pix shader verification](tools/vgpu/README.md) checks the n
 
 ### Shared verified asset acquisition
 
-`@lil-local/browser-cache/verified` is a narrow, runtime-independent entrypoint. `createHuggingFaceCache()` verifies publisher-pinned files incrementally with SHA-256 into the existing `transformers-cache` URL namespace; it supports inspection, cancellation, scoped repository/revision removal and publisher revision lookup. `createVerifiedPackInstaller()` handles complete small runtime packs with caller-owned cache and completion-marker identities. Existing OPFS resolvers and persistent keys remain unchanged.
+`@lil-local/browser-cache/verified` is a narrow, runtime-independent entrypoint. `createHuggingFaceCache()` verifies publisher-pinned files incrementally with SHA-256 into the existing `transformers-cache` URL namespace; it supports inspection, cancellation, scoped repository/revision removal and publisher revision lookup. `createVerifiedPackInstaller()` handles complete small runtime packs with caller-owned cache and completion-marker identities. The additive metadata inventory and scoped deletion APIs preserve existing OPFS resolvers and persistent keys. See the [browser-cache API reference](packages/browser-cache/README.md).
 
 The model-specific catalog entrypoints `@lil-local/depth-estimation/asset-catalog` and `@lil-local/image-segmentation/asset-catalog` expose pinned repository revisions, file sizes and digests without importing an inference engine. Catalog availability does not certify every model variant on every backend. Octobit is the first downstream consumer of these narrow entrypoints. See `docs/verification/2026-11-26-shared-asset-acquisition.md`.
 

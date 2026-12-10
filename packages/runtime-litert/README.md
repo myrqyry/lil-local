@@ -52,9 +52,19 @@ The authoritative declarations are [`src/types.ts`](src/types.ts), exported thro
 | `loadNpy(path, signal?)` / `fetchBuffer(path, signal?)` | `Promise<Float32Array>` / `Promise<ArrayBuffer>` | Asset access follows the configured resolver. |
 | `createTensor(data, shape)` / `readTensor(tensor)` / `readTensorAsync(tensor)` | Tensor construction / typed-array readback | `readTensor` is synchronous host-memory readback; `readTensorAsync` also handles accelerator-backed tensors by copying them to host memory first. Typed inputs: float32, int32, int8, uint8. |
 | `supportsGpuBufferTensors()` | `boolean` | Capability observation, not a guarantee every model operation ran on GPU. |
-| `disposeModel(path)` / `dispose()` | `void` | Release model-specific resources / whole managed runtime. |
+| `disposeModel(path)` / `dispose()` | `void` | Invalidate and release model-specific resources / whole managed runtime. |
+| `disposeAsync()` | `Promise<void>` | First settle active inference/readback; then await disposal including detached native compilation. Not a physical VRAM fence. |
 
 The `LiteRtModelOptions.inferencePriority` field controls queue priority for inference/preflight, **not model identity or loading order**. The runtime-wide `backend` preference and model-specific `accelerator` are separate choices. See the source and tests for precise errors and disposal behavior.
+
+`createLiteRtRuntime({ ..., reuseInitializedRuntime: true })` explicitly accepts
+an already-initialized realm-wide LiteRT module, if present. Default callers
+retain the original initialization behavior. The option does not reload a
+different asset base into an existing module; use it only when the existing
+module is acceptable. The playground uses it for sequential direct sessions.
+
+`probeWasmCapabilities()` exposes the validated WASM/SIMD/threads/JSPI
+capability observations without establishing model execution.
 
 ## Backend semantics
 
@@ -83,6 +93,10 @@ Preflight is intentionally explicit. Consumers should not automatically execute 
 All managed `predict`, `predictWithSignature`, and `preflight` calls use the shared `InferenceCoordinator` unless a consumer supplies a different coordinator.
 
 The coordinator serializes hardware inference, supports aborting queued work, and emits queue/start/finish events. This prevents unrelated browser models from casually fighting over accelerator ownership, a surprisingly popular hobby among otherwise respectable neural networks.
+
+The playground residency gate is a separate application-level contract, not
+a global cross-worker coordinator. Do not wait on operations requiring the
+coordinator while holding its own admission barrier. See [local execution](../../docs/local-execution.md).
 
 ## Telemetry
 

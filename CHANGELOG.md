@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Brand/package rename:** Lil Local and `@lil-local/*` supersede Lil Tart / `@litert-playground/*` in the current workspace; consumer packages and all direct imports move together, while preexisting browser model cache keys and historical revisions remain accessible.
 
 ### Added
+- Add a unified storage inventory for model-library Cache Storage, OPFS and Transformers cache, with metadata-only scans, quota estimates, unknown-size reporting and confirmed scoped removal.
+- Add schema-v2 session evidence exports for generic LiteRT, Pix2Pix and D1, including available browser capabilities and artifact provenance; retain the LiteRT v1 export.
+- Add optional incremental SHA-256 verification to manifest resolution and stream verified LFM2.5 Instruct/Thinking checkpoints into existing model-library storage before native load.
+- Offload production explicit-WASM audio/text adapter execution to a classic worker; keep direct execution for other paths and record execution context.
+- Add exclusive page-local residency admission for generic LiteRT, Gemma 4, Pix2Pix and D1, and await detached LiteRT compilation before retirement.
 - Add optional inference cancellation to the shared browser-substrate runner: reject cancelled requests, forward the caller signal and retain native resources until active work settles. Existing callers retain their behavior; native preemption is not implied.
 - Correct the outdated Gemma browser assumption: the complete 2.59 GB Gemma 4 E2B LiteRT-LM artifact, previously proven multimodal through PodQast -> Lil Local, now runs text, image and native WAV audio directly from Lil Local's own Gemma panel. Real Chromium / SHA-verified model tests answered Yellow for a PNG and transcribed banana from spoken WAV with GPU vision and CPU audio. Smaller optimized E2B/E4B exports remain text-only; no duplicate worker or development branch was introduced.
 - Preserve a single native LiteRT-LM Gemma conversation across web chat turns without replaying old prompts. The explicit New chat action rotates session identity; thinking mode uses the official preface setting; token counts and optional prefill/decode rates come from SDK stats. Real SHA-verified Chromium tests on E2B and E4B recalled a prior-turn arbitrary code, and E2B successfully generated text plus reasoning with thinking enabled. Cancel/errors discard partial sessions. Throughput rates reported zero in the browser and are shown as unavailable. See the Gemma browser integration verification receipt.
@@ -50,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fix(playground)`: replace 12 empty adapters (`sam2` ×2, `vision` ×10 including `6drepnet`, `blaze-face`, `yolox`, `u2net`, `edsr`, `migan`, `style-*`) with working `prepareInputs`/`parseOutputs` (`apps/playground/src/adapters/sam2.ts:16`, `apps/playground/src/adapters/vision.ts:70`)
 
 ### Fixed
+- Scope generic LiteRT input/output and multi-graph tensor ownership, preserving early release and owned CPU outputs.
+- Bound Nemotron outstanding audio chunks and samples; report overflow without silently dropping accepted audio.
+- Correct WASM SIMD probing and bounded telemetry rollover evidence; omit aggregate inference timing when the telemetry window may be incomplete.
+- Fix classic-worker WASM asset location and opt into initialized-runtime reuse for sequential direct sessions.
 - Scope generic playground LiteRT tensors to each inference, preserve early frame release, materialize raw vision outputs before disposal, and wait for parallel tensor readers before cleanup.
 - Prevent the new LiteRT-LM 0.18.1 text and EmbeddingGemma 2 paths from implicitly loading the upstream SDK's stale 0.12.1 WASM runtime. Explicitly select matching 0.18.1 JS/WASM assets before model creation, support caller-hosted offline asset bases in the main pipeline, worker and embedding adapter, and enforce version alignment with regression tests. Real Chromium verified WASM initialization without model weights; full inference remains unqualified.
 - Pin browser LiteRT-LM JavaScript core to `0.18.1` (from `0.15.0`) in the shared text-generation package; preserve existing worker, streaming, tool-call, and cancellation contracts and retest the packed external surface. Real model inference on this new version remains to be qualified.
@@ -93,6 +102,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `fix`: terminate TTS workers on failure and probe WASM features honestly
 
 ### Verification
+- Complete the ten prioritized enhancement MVPs with focused regressions, full verification, actual CREPE worker/direct inference and reload, storage/retirement browser checks, and the scoped [qualification matrix](docs/verification/2026-12-10-priority-enhancements.md). Ten-second CREPE UI responsiveness met the strict under-50-ms frame gap on repeat; first run hit exactly 50 ms. No universal model or GPU qualification implied.
 - Lock the official Qwen3-TTS host-loop contract in regression coverage: 16 MTP passes per generated frame, 64-frame codec windows, and 25-frame left context after the first window.
 - Correct the `pipeline-load-cancellation` probe to call production `resolve()` with progress-triggered abort; its prior browser observation covered only the unused `stream()` entrypoint. Add real HTTP positive/negative checks and startup/cleanup regressions. Generate the fixture and open its server lazily, handle missing/read-failed assets, and check the actual Git ignore rule. Browser evidence for the corrected probe remains pending; see `docs/verification/2026-09-28-model-load-cancellation.md`
 

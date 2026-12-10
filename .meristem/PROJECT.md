@@ -36,6 +36,14 @@ embeddings, and video classification.
   receipt records the local-only state **at the time of that audit**, not a
   permanent claim that published `origin/master` is behind.
 
+## Priority enhancement baseline (2026-12-10)
+
+The ten prioritized MVPs are implemented, with scoped verification and
+remaining gaps recorded in `docs/verification/2026-12-10-priority-enhancements.md`.
+Current runtime/storage behavior is described by `docs/local-execution.md`.
+These are the authority for current claims; the original 10x strategy and
+dated verification records preserve historical intent/evidence.
+
 ## Invariants
 
 - `pnpm verify` is the authoritative pre-merge gate. Boundary and qualification

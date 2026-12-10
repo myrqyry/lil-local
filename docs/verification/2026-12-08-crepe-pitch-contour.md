@@ -17,6 +17,11 @@ The model is still the existing full FP16 LiteRT model; no new dependency,
 automatic download, default backend override, or model substitution.
 This remains offline file analysis, not a live microphone or note tracker.
 
+> Follow-up (2026-12-10): the production smoke now exercises worker execution
+> and exports a session receipt; a ten-second real-weight responsiveness run
+> and direct/worker reload checks are recorded in [the newer qualification](2026-12-10-priority-enhancements.md).
+> The measurements below remain the original dated observations.
+
 ## Real runtime verification
 
 Model: litert-community/CREPE-pitch-LiteRT/crepe_full_fp16.tflite,
