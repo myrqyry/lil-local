@@ -19,6 +19,7 @@ import { Gemma4Panel } from './components/Gemma4Panel'
 import { D1DecisionPanel } from './components/D1DecisionPanel'
 import { Pix2PixPanel } from './components/Pix2PixPanel'
 import { NeuralResonatorPanel } from './components/NeuralResonatorPanel'
+import { SupertonicPanel } from './components/SupertonicPanel'
 import { GtcrnPanel } from './components/GtcrnPanel'
 import { BarkNativePanel } from './components/BarkNativePanel'
 import { NemotronAsrPanel } from './components/NemotronAsrPanel'
@@ -204,7 +205,13 @@ const gtcrnEntry:ModelAdapter={
  metadata:{name:'GTCRN · Speech enhancement',description:'Offline noise reduction in local PCM WAV files. Pinned Sherpa-ONNX browser WASM package; explicit local preparation required.',modelPath:'',tags:['audio','speech-enhancement','wasm','pipeline','local']},
  inputSpecs:[],outputSpecs:[],isPipeline:true,prepareInputs:()=>({}),parseOutputs:async()=>({}),
 }
+const supertonicEntry:ModelAdapter={
+ modelId:'supertonic3-sherpa-wasm',
+ metadata:{name:'Supertonic 3 · Local INT8 speech',description:'Optional browser CPU/WASM synthesis, ten preset speakers and multilingual text frontend. Pinned local Sherpa package required.',modelPath:'',tags:['audio','tts','wasm','pipeline','local']},
+ inputSpecs:[],outputSpecs:[],isPipeline:true,prepareInputs:()=>({}),parseOutputs:async()=>({}),
+}
 const pipelineWorkspaces = {
+  'supertonic3-sherpa-wasm':{Panel:SupertonicPanel},
   'gtcrn-sherpa-wasm':{Panel:GtcrnPanel},
   'bark-small-native':{Panel:BarkNativePanel},
   'mediapipe-language-detector': {Panel:MediaPipeLanguagePanel},
@@ -261,7 +268,7 @@ const lfmVariants=variants(lfmEntry,[
  {preset:'lfm2.5-encoder-350m-policy-linter',name:'LFM2.5 Policy Linter 350M',tasks:['Check content policy'],assets:hfAssets(encoderPolicyLinterManifest)},
 ])
 const adapters = [
- ...registeredAdapters,neuralResonatorEntry,barkNativeEntry,gtcrnEntry,
+ ...registeredAdapters,neuralResonatorEntry,barkNativeEntry,gtcrnEntry,supertonicEntry,
  ...variants(ttsEntry,[
   {preset:'fp32',name:'Qwen3-TTS FP32',tasks:['Synthesize speech'],assets:qwenSource},
   {preset:'int4',name:'Qwen3-TTS INT4',tasks:['Synthesize speech'],assets:qwenSource},

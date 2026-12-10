@@ -697,3 +697,5 @@ The model-specific catalog entrypoints `@lil-local/depth-estimation/asset-catalo
 - [Optional Bark Small native speech bridge](docs/bark-native.md) — reuse the local Voxa/Sound worker; loopback-only, explicit opt-in.
 
 - [GTCRN local speech enhancement](docs/gtcrn-wasm.md) — optional Sherpa WASM, before/after playback and WAV export; no native bridge or cloud inference.
+
+- [Supertonic 3 INT8 browser-local synthesis](docs/supertonic-wasm.md) — optional Sherpa WASM, ten voices, multilingual controls and WAV export.
