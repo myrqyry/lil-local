@@ -1,4 +1,10 @@
 <!-- meristem-template:v1 -->
+## 2026-12-10 — Enhancement catalog E-100: cooperative substrate inference cancellation
+- Added optional AbortSignal to BrowserSubstrateRunner.run and LoadedBrowserSubstrate.infer. Pre-abort and pre-dispatch abort do not invoke inference; an active abort rejects the caller while the actual provider promise retains the running state and disposal barrier. Late results/errors are consumed; no native preemption or UI cancel wiring claimed.
+- RED four new tests failed on the original runner; GREEN 56 inference-core tests including late provider rejection/reuse, package typecheck, git diff check and full pnpm verify (exit 0, including packed consumers and production builds). Existing build chunk/dynamic-import warnings remain. No new real-model browser qualification.
+- Next catalog priorities: E-21 tensor ownership and E-31 Nemotron backpressure. Current runner omits output/intermediate cleanup and batch2 adapters return live tensors; CREPE already frees per-frame tensors, so avoid double deletion or retaining every frame until the end. Nemotron client currently dispatches every copied chunk without a bound. E-41 incremental hashing remains a prerequisite for large streaming cache work; do not blindly implement the supplied tee design without bounded backpressure. Catalog is a proposed roadmap, not a completed audit of all 100 items.
+- No push or downstream repin.
+
 ## 2026-12-07 — HTTP asset transport and full verification
 - Host-owned optional fetch transport for both buffered and streamed HTTP assets in `f91428e`; default browser fetch retained, no implicit remote proxy or inference fallback.
 - Reproduced Vitest startup failure: tinyglobby's installed fdir/picomatch symlinks pointed to 4.0.7 peer paths rather than the lockfile's 4.0.5 resolution. Restored both links to existing lockfile-matching packages, no dependency/lockfile changes, no reinstall. Project's own Vitest 5.1.0 now runs.

@@ -178,6 +178,104 @@ describe('BrowserSubstrateRunner', () => {
     await runner.dispose()
   })
 
+  it('rejects pre-aborted inference without starting provider work', async () => {
+    const infer = vi.fn(async (x: string) => x)
+    const runner = new BrowserSubstrateRunner({
+      ...descriptor, create: async () => ({ infer, dispose: async () => undefined }),
+    })
+    await runner.load()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(runner.run('cancelled', controller.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(infer).not.toHaveBeenCalled()
+    expect(runner.status).toBe('ready')
+    await runner.dispose()
+  })
+
+  it('forwards an explicit inference signal to the provider', async () => {
+    const infer = vi.fn(async (x: string, _signal?: AbortSignal) => x)
+    const runner = new BrowserSubstrateRunner({
+      ...descriptor, create: async () => ({ infer, dispose: async () => undefined }),
+    })
+    await runner.load()
+    const controller = new AbortController()
+    expect(await runner.run('hello', controller.signal)).toBe('hello')
+    expect(infer).toHaveBeenCalledExactlyOnceWith('hello', controller.signal)
+    await runner.dispose()
+  })
+
+  it('rejects promptly on abort but holds residency and disposal until native work settles', async () => {
+    const pending = deferred<string>()
+    const started = deferred<void>()
+    const dispose = vi.fn(async () => undefined)
+    const runner = new BrowserSubstrateRunner({
+      ...descriptor,
+      create: async () => ({
+        infer: () => { started.resolve(undefined); return pending.promise },
+        dispose,
+      }),
+    })
+    await runner.load()
+    const controller = new AbortController()
+    const result = runner.run('first', controller.signal).catch(error => error)
+    await started.promise
+    controller.abort()
+    const observed = await Promise.race([result, new Promise(resolve => setTimeout(() => resolve('still pending'), 20))])
+    const status = runner.status
+    const concurrent = await runner.run('second').catch(error => error)
+    const closing = runner.dispose()
+    const disposedEarly = dispose.mock.calls.length
+    pending.resolve('late output')
+    await closing
+    expect(observed).toMatchObject({ name: 'AbortError' })
+    expect(status).toBe('running')
+    expect(concurrent).toMatchObject({ message: expect.stringContaining('running') })
+    expect(disposedEarly).toBe(0)
+    expect(dispose).toHaveBeenCalledOnce()
+    expect(runner.status).toBe('disposed')
+  })
+
+  it('handles a late provider rejection after abort and permits reuse after settlement', async () => {
+    const pending = deferred<string>()
+    const started = deferred<void>()
+    const infer = vi.fn(async (input: string) => {
+      if (input === 'first') {
+        started.resolve(undefined)
+        return pending.promise
+      }
+      return input.toUpperCase()
+    })
+    const runner = new BrowserSubstrateRunner({
+      ...descriptor, create: async () => ({ infer, dispose: async () => undefined }),
+    })
+    await runner.load()
+    const controller = new AbortController()
+    const result = runner.run('first', controller.signal)
+    await started.promise
+    controller.abort()
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(runner.status).toBe('running')
+    pending.reject(new Error('late native failure'))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(runner.status).toBe('ready')
+    expect(await runner.run('second')).toBe('SECOND')
+    await runner.dispose()
+  })
+
+  it('does not invoke the provider if aborted before the scheduled inference starts', async () => {
+    const infer = vi.fn(async (x: string) => x)
+    const runner = new BrowserSubstrateRunner({
+      ...descriptor, create: async () => ({ infer, dispose: async () => undefined }),
+    })
+    await runner.load()
+    const controller = new AbortController()
+    const result = runner.run('cancelled', controller.signal)
+    controller.abort()
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    await runner.dispose()
+    expect(infer).not.toHaveBeenCalled()
+  })
+
   it('requires an identified provider with capabilities and backends', () => {
     const invalid: BrowserSubstrate<string, string> = {
       id: '', format: 'gguf', capabilities: [], requestedBackends: [],

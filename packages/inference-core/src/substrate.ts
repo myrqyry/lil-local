@@ -15,14 +15,14 @@ export interface BrowserSubstrate<I, O, Progress = never> {
 }
 
 export interface LoadedBrowserSubstrate<I, O> {
-  infer(input: I): Promise<O>
+  infer(input: I, signal?: AbortSignal): Promise<O>
   dispose(): Promise<void>
 }
 
 export type SubstrateStatus = 'idle' | 'loading' | 'ready' | 'running' | 'failed' | 'disposing' | 'disposed'
 
-function loadAborted(): Error {
-  const error = new Error('Substrate load aborted')
+function substrateAborted(operation: 'load' | 'inference'): Error {
+  const error = new Error(`Substrate ${operation} aborted`)
   error.name = 'AbortError'
   return error
 }
@@ -56,7 +56,7 @@ export class BrowserSubstrateRunner<I, O, Progress = never> {
       throw new Error(`Cannot load substrate in ${this.currentStatus} state`)
     }
     // Pre-aborted calls must not start a download or allocate any runtime resources.
-    if (signal?.aborted) throw loadAborted()
+    if (signal?.aborted) throw substrateAborted('load')
     this.currentStatus = 'loading'
     const promise = (async () => {
       try {
@@ -70,7 +70,7 @@ export class BrowserSubstrateRunner<I, O, Progress = never> {
             this.lateCleanupFailure = { error }
             throw error
           }
-          if (signal?.aborted) throw loadAborted()
+          if (signal?.aborted) throw substrateAborted('load')
           throw new Error('Substrate disposed during load')
         }
         this.instance = instance
@@ -90,18 +90,39 @@ export class BrowserSubstrateRunner<I, O, Progress = never> {
     }
   }
 
-  async run(input: I): Promise<O> {
+  /**
+   * Cancellation rejects the caller and suppresses late results, but cannot
+   * preempt native work. The runner stays busy until the provider settles.
+   */
+  async run(input: I, signal?: AbortSignal): Promise<O> {
+    if (signal?.aborted) throw substrateAborted('inference')
     if (this.currentStatus !== 'ready' || !this.instance) {
       throw new Error(`Cannot infer in ${this.currentStatus} state`)
     }
+    const instance = this.instance
     this.currentStatus = 'running'
-    const promise = Promise.resolve().then(() => this.instance!.infer(input))
-    this.running = promise
-    try {
-      return await promise
-    } finally {
+    const promise = Promise.resolve().then(() => {
+      if (signal?.aborted) throw substrateAborted('inference')
+      return signal ? instance.infer(input, signal) : instance.infer(input)
+    }).finally(() => {
       if (this.running === promise) this.running = null
       if (this.currentStatus === 'running') this.currentStatus = 'ready'
+    })
+    this.running = promise
+    if (!signal) return promise
+
+    let onAbort!: () => void
+    const cancelled = new Promise<never>((_resolve, reject) => {
+      onAbort = () => reject(substrateAborted('inference'))
+      signal.addEventListener('abort', onAbort, { once: true })
+      if (signal.aborted) onAbort()
+    })
+    try {
+      const result = await Promise.race([promise, cancelled])
+      if (signal.aborted) throw substrateAborted('inference')
+      return result
+    } finally {
+      signal.removeEventListener('abort', onAbort)
     }
   }
 
