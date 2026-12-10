@@ -35,6 +35,11 @@ export interface NemotronClientOptions {
   workerFactory?: () => Worker;
   /** Optional model and local argmax graph paths, supplied by the host app. */
   assets?: NemotronAssets;
+  /** Maximum outstanding non-flush audio messages (default 150). */
+  maxPendingAudioChunks?: number;
+  /** Maximum outstanding non-flush PCM samples (default 48,000 at 16 kHz).
+   * One final flush may use an additional budget of this size. */
+  maxPendingAudioSamples?: number;
 }
 
 export class NemotronClient {
@@ -42,8 +47,15 @@ export class NemotronClient {
   private readonly assets: NemotronAssets | undefined;
   private pending = new Map<number, Pending>();
   private nextId = 1;
+  private readonly maxPendingAudioChunks: number;
+  private readonly maxPendingAudioSamples: number;
+  private pendingAudioChunks = 0;
+  private pendingAudioSamples = 0;
+  private flushPending = false;
 
   constructor(options: NemotronClientOptions = {}) {
+    this.maxPendingAudioChunks = positiveLimit(options.maxPendingAudioChunks ?? 150);
+    this.maxPendingAudioSamples = positiveLimit(options.maxPendingAudioSamples ?? 48000);
     this.assets = options.assets;
     this.worker = options.workerFactory?.() ?? new Worker(new URL("./nemotron.worker.ts", import.meta.url), { type: "module" });
     this.worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
@@ -69,7 +81,8 @@ export class NemotronClient {
   ): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       this.pending.set(message.id, { resolve: resolve as Pending["resolve"], reject, ...handlers });
-      this.worker.postMessage(message, transfer);
+      try { this.worker.postMessage(message, transfer); }
+      catch (error) { this.pending.delete(message.id); reject(error); }
     });
   }
 
@@ -99,13 +112,32 @@ export class NemotronClient {
     void this.request<void>({ id: this.nextId++, type: "startStream", langId }).catch(() => {});
   }
 
+  /** Reject excess PCM before copying or posting. Callers must report the gap;
+   * accepted messages remain ordered and a final flush has a reserved slot. */
   pushAudio(samples: Float32Array, flush = false, onPartial?: (text: string) => void): Promise<StreamProgress> {
+    if (this.flushPending) return Promise.reject(new Error("Audio flush already pending"));
+    const count = samples.length;
+    if (count > this.maxPendingAudioSamples || (!flush &&
+        (this.pendingAudioChunks >= this.maxPendingAudioChunks ||
+         this.pendingAudioSamples + count > this.maxPendingAudioSamples))) {
+      return Promise.reject(new Error("Nemotron audio backpressure: PCM not accepted; worker is overloaded or chunk exceeds the sample budget"));
+    }
     // Never transfer the caller's own buffer; Web Audio may retain or reuse it.
     const buffer = new Float32Array(samples).buffer;
+    if (flush) this.flushPending = true;
+    else { this.pendingAudioChunks++; this.pendingAudioSamples += count; }
     return this.request<StreamProgress>(
       { id: this.nextId++, type: "pushAudio", samples: buffer, flush },
       [buffer],
       { onPartial },
-    );
+    ).finally(() => {
+      if (flush) this.flushPending = false;
+      else { this.pendingAudioChunks--; this.pendingAudioSamples -= count; }
+    });
   }
+}
+
+function positiveLimit(value: number): number {
+  if (!Number.isSafeInteger(value) || value <= 0) throw new RangeError("Audio queue limits must be positive safe integers");
+  return value;
 }

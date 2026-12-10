@@ -65,4 +65,74 @@ describe('public Nemotron ONNX ASR consumer contract', () => {
     worker.reply(worker.messages[worker.messages.length - 1].message.id, 'result')
     await disposal
   })
+
+  it('bounds pending PCM, preserves accepted order and reserves a final flush', async () => {
+    const worker = new FakeWorker()
+    const client = new NemotronClient({
+      workerFactory: () => worker as unknown as Worker,
+      maxPendingAudioChunks: 2,
+      maxPendingAudioSamples: 4,
+    })
+    const first = client.pushAudio(Float32Array.of(1, 2))
+    const second = client.pushAudio(Float32Array.of(3, 4))
+    await expect(client.pushAudio(Float32Array.of(5))).rejects.toThrow(/backpressure/i)
+    const final = client.pushAudio(Float32Array.of(6), true)
+    await expect(client.pushAudio(new Float32Array(), true)).rejects.toThrow(/flush/i)
+    expect(worker.messages.map(({ message }) => [Array.from(new Float32Array(message.samples)), message.flush]))
+      .toEqual([[[1, 2], false], [[3, 4], false], [[6], true]])
+    for (const { message } of worker.messages) {
+      worker.reply(message.id, 'result', { chunks: 0, text: '', elapsedMs: 0 })
+    }
+    await Promise.all([first, second, final])
+    const next = client.pushAudio(Float32Array.of(7))
+    worker.reply(worker.messages[worker.messages.length - 1].message.id, 'result', { chunks: 0, text: '', elapsedMs: 0 })
+    await next
+  })
+
+  it('enforces a sample budget even when the request count is low', async () => {
+    const worker = new FakeWorker()
+    const client = new NemotronClient({
+      workerFactory: () => worker as unknown as Worker,
+      maxPendingAudioSamples: 4,
+    })
+    await expect(client.pushAudio(new Float32Array(5))).rejects.toThrow(/backpressure/i)
+    expect(worker.messages).toHaveLength(0)
+    const accepted = client.pushAudio(new Float32Array(4))
+    await expect(client.pushAudio(Float32Array.of(1))).rejects.toThrow(/backpressure/i)
+    worker.onmessage?.({ data: { id: worker.messages[0].message.id, type: 'error', message: 'failed' } } as MessageEvent)
+    await expect(accepted).rejects.toThrow('failed')
+    const next = client.pushAudio(new Float32Array(4))
+    worker.reply(worker.messages[worker.messages.length - 1].message.id, 'result')
+    await next
+  })
+
+
+  it('bounds message count independently of PCM sample count', async () => {
+    const worker = new FakeWorker()
+    const client = new NemotronClient({
+      workerFactory: () => worker as unknown as Worker,
+      maxPendingAudioChunks: 1,
+    })
+    const first = client.pushAudio(Float32Array.of(1))
+    await expect(client.pushAudio(Float32Array.of(2))).rejects.toThrow(/backpressure/i)
+    expect(worker.messages).toHaveLength(1)
+    worker.reply(worker.messages[0].message.id, 'result')
+    await first
+  })
+
+  it('releases admission after synchronous worker posting failure', async () => {
+    const worker = new FakeWorker()
+    const client = new NemotronClient({
+      workerFactory: () => worker as unknown as Worker,
+      maxPendingAudioChunks: 1,
+    })
+    const post = vi.spyOn(worker, 'postMessage').mockImplementationOnce(() => { throw new Error('post failed') })
+    await expect(client.pushAudio(Float32Array.of(1))).rejects.toThrow('post failed')
+    const next = client.pushAudio(Float32Array.of(2))
+    expect(worker.messages).toHaveLength(1)
+    worker.reply(worker.messages[0].message.id, 'result')
+    await next
+    post.mockRestore()
+  })
+
 })

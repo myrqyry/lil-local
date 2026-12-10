@@ -51,6 +51,15 @@ encoder, decoder, tokenizer and `.data` files load only after `client.load()`;
 worker-side streaming. The centered STFT waits for 40 additional source
 samples (2.5 ms at 16 kHz) before emitting a non-final chunk; a flush
 pads the final window with silence. Capture block cadence may add latency.
+The worker client bounds outstanding audio by both message count
+(`maxPendingAudioChunks`, default 150) and PCM sample count
+(`maxPendingAudioSamples`, default 48,000, or three seconds at 16 kHz).
+A single final flush has a separate reserved slot and the same per-message
+sample budget. Excess audio rejects before copying or posting; callers must
+handle rejection and mark the transcript incomplete or retry retained audio.
+For lossless batch input, await each bounded chunk before submitting the next.
+Accepted audio is never silently dropped or reordered.
+
 `pushAudio` copies caller-owned PCM before using a
 transferable; a consumer can reuse its AudioWorklet buffers safely.
 The client owns its worker. Microphone or tab permission, capture/worklets,

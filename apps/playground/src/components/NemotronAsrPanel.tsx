@@ -43,6 +43,7 @@ export function NemotronAsrPanel({ assets }: { assets?: NemotronAssets; initialP
   const clientRef = useRef<NemotronClient | null>(null)
   const microphoneRef = useRef<Microphone | null>(null)
   const recordingRef = useRef(false)
+  const streamFailedRef = useRef(false)
   const mountedRef = useRef(true)
   const [busy, setBusy] = useState(false)
   const [ready, setReady] = useState(false)
@@ -123,12 +124,17 @@ export function NemotronAsrPanel({ assets }: { assets?: NemotronAssets; initialP
         const source = context.createMediaStreamSource(stream)
         const worklet = new AudioWorkletNode(context, 'lil-local-pcm-capture', { numberOfOutputs: 1, outputChannelCount: [1] })
         microphoneRef.current = { stream, context, source, worklet }
+        streamFailedRef.current = false
         clientRef.current.startStream(language)
         worklet.port.onmessage = ({ data }: MessageEvent<{ samples?: ArrayBuffer }>) => {
           if (!data.samples || !recordingRef.current) return
           void clientRef.current?.pushAudio(new Float32Array(data.samples), false, setSafeTranscript)
             .then(progress => { if (progress.chunks) setSafeTranscript(progress.text) })
-            .catch(e => { setError(errorText(e)); setSafeStatus('Streaming audio failed') })
+            .catch(e => {
+              streamFailedRef.current = true
+              if (mountedRef.current) setError(errorText(e))
+              setSafeStatus('Streaming audio incomplete — audio was not processed')
+            })
         }
         source.connect(worklet)
         worklet.connect(context.destination)
@@ -171,7 +177,7 @@ export function NemotronAsrPanel({ assets }: { assets?: NemotronAssets; initialP
       recordingRef.current = false
       const result = await clientRef.current.pushAudio(finalSamples, true, setSafeTranscript)
       setSafeTranscript(result.text)
-      setSafeStatus('Microphone transcription complete')
+      setSafeStatus(streamFailedRef.current ? 'Microphone stopped — transcript incomplete' : 'Microphone transcription complete')
     } catch (e) { setError(errorText(e)); setSafeStatus('Microphone stopped with an error') }
     finally {
       recordingRef.current = false
