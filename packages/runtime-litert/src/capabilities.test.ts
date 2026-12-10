@@ -37,6 +37,11 @@ describe('LiteRT backend selection', () => {
 describe('WASM capability probes', () => {
   afterEach(() => vi.unstubAllGlobals())
 
+  it('validates the actual SIMD probe module on the supported Node runtime', async () => {
+    vi.stubGlobal('navigator', {})
+    expect((await probeRuntimeCapabilities()).wasm.simd).toBe(true)
+  })
+
   it('reports simd:true when validate accepts a SIMD module', async () => {
     vi.stubGlobal('WebAssembly', { validate: () => true })
     const caps = await probeRuntimeCapabilities()

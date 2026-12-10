@@ -1,3 +1,4 @@
+import { SessionReceiptBar } from './SessionReceiptBar'
 import { useEffect, useRef, useState } from 'react'
 import {
   BrowserSubstrateRunner,
@@ -894,6 +895,15 @@ export function Pix2PixPanel({initialPreset}: {initialPreset?:string} = {}) {
             WebGPU · load {receipt.loadMs.toFixed(1)} ms · compile {receipt.compileMs.toFixed(1)} ms · inference + readback {receipt.inferenceMs.toFixed(1)} ms
           </p>
           <p className="mt-1">Model: {receipt.modelId} · output 256×256 RGBA8</p>
+          <SessionReceiptBar receipt={{
+            substrateId:'rust-wgpu:pix2pix-edges2shoes-unet256',
+            modelId:receipt.modelId, modelRevision:selectedVariant.manifest.version,
+            requestedBackend:'webgpu', resolvedBackend:receipt.backend,
+            timings:{loadMs:receipt.loadMs,compileMs:receipt.compileMs,inferenceMs:receipt.inferenceMs},
+            warnings:receipt.warnings, capturedAt:receipt.timestamp,
+            durableQualification:selectedVariant.manifest.verification,
+            assetProvenance:[{path:selectedVariant.asset.path,bytes:selectedVariant.asset.bytes,sha256:selectedVariant.asset.sha256,evidence:'sha256-verified'}],
+          }} />
           <p className="mt-1">This is session evidence; durable qualification remains limited to the pinned model/environment.</p>
         </div>
       )}

@@ -7,7 +7,7 @@ export type {
   InferenceRunOptions,
 } from './coordinator'
 export { parseNpy } from './npy'
-export { AUTO_BACKEND_ORDER, probeRuntimeCapabilities, rankBackends, selectBackend } from './capabilities'
+export { AUTO_BACKEND_ORDER, probeRuntimeCapabilities, probeWasmCapabilities, rankBackends, selectBackend } from './capabilities'
 export type { BackendPreference } from './capabilities'
 export type {
   LiteRtModelInfo,

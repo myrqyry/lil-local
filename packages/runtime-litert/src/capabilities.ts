@@ -15,10 +15,12 @@ function probeWasmSimd(): boolean {
     // is exactly 16 bytes; undersized immediates are rejected by validate().
     return typeof WebAssembly !== 'undefined' && WebAssembly.validate(new Uint8Array([
       0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,  // header
-      0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b,        // type section (1 func, () -> i32)
+      0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b,        // type section (1 func, () -> v128)
       0x03, 0x02, 0x01, 0x00,                          // function section (1 func, type 0)
       0x0a, 0x16, 0x01, 0x14, 0x00,                    // code section (size 22: 1 func, body 20, 0 locals)
-      0xfd, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0xfd, 0x0c,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
       0x0b,
     ]))
   } catch { return false }
@@ -45,15 +47,14 @@ function probeWasmJspi(): boolean {
   } catch { return false }
 }
 
+export function probeWasmCapabilities(): RuntimeCapabilities['wasm'] {
+  return { available: typeof WebAssembly !== 'undefined', simd: probeWasmSimd(), threads: probeWasmThreads(), jspi: probeWasmJspi() }
+}
+
 export async function probeRuntimeCapabilities(): Promise<RuntimeCapabilities> {
   const caps: RuntimeCapabilities = {
     webgpu: { available: false },
-    wasm: {
-      available: typeof WebAssembly !== 'undefined',
-      simd: probeWasmSimd(),
-      threads: probeWasmThreads(),
-      jspi: probeWasmJspi(),
-    },
+    wasm: probeWasmCapabilities(),
     webnn: { available: false, reason: 'WebNN is not exposed by this browser' },
   }
 

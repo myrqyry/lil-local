@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimePathProof } from './runtimePathProof'
-import { downloadRuntimePathReceipt, serializeRuntimePathReceipt } from './runtimePathReceipt'
+import { downloadRuntimePathReceipt, serializeRuntimePathReceipt, createLiteRtSessionReceipt, serializeSessionEvidenceReceipt, captureSessionEnvironment, getSessionEnvironment } from './runtimePathReceipt'
 
 const proof: RuntimePathProof = {
   modelId: 'tiny-model',
@@ -92,5 +92,61 @@ describe('downloadRuntimePathReceipt', () => {
     expect(remove).toHaveBeenCalledOnce()
     delayedRevoke?.()
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:receipt')
+  })
+})
+
+describe('cross-substrate evidence', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  it('retains observed graph events and separates selected and resolved backends', () => {
+    const result = createLiteRtSessionReceipt({...proof, inferenceEvents:[{
+      graph:'main', modelPath:proof.modelPath, requestedBackend:'auto', resolvedBackend:'wasm',
+      inferenceDurationMs:12, fallbackCount:0, timestamp:proof.capturedAt,
+    }]})
+    expect(JSON.parse(serializeSessionEvidenceReceipt(result))).toMatchObject({
+      schemaVersion:2, substrateId:'litertjs', modelId:proof.modelId,
+      requestedBackend:'auto', resolvedBackend:'wasm', timings:{compileMs:15,inferenceMs:12},
+      litertProof:{modelId:proof.modelId}, durableQualification:null,
+    })
+  })
+  it('warns on a truncated telemetry window and does not claim a total inference duration', () => {
+    const receipt=createLiteRtSessionReceipt({...proof, telemetryPossiblyTruncated:true, compileTimingObserved:false})
+    expect(receipt.timings.compileMs).toBeUndefined()
+    expect(receipt.timings.inferenceMs).toBeUndefined()
+    expect(receipt.warnings.join(' ')).toMatch(/truncat/i)
+  })
+  it('omits unknown timings and backend instead of manufacturing a value', () => {
+    const result=JSON.parse(serializeSessionEvidenceReceipt({
+      substrateId:'onnxruntime-web', modelId:'d1', requestedBackend:'webgpu',
+      timings:{inferenceMs:5}, warnings:[], capturedAt:proof.capturedAt,
+    }))
+    expect(result.resolvedBackend).toBeUndefined()
+    expect(result.timings.loadMs).toBeUndefined()
+    expect(result.interpretation).toMatch(/does not promote durable/)
+  })
+  it('captures adapter capability without creating a GPU device and caches per capture', async () => {
+    const requestDevice=vi.fn()
+    const requestAdapter=vi.fn(async()=>({info:{vendor:'test',architecture:'',device:''},features:new Set(['shader-f16']),requestDevice}))
+    vi.stubGlobal('navigator',{userAgent:'test-browser',gpu:{requestAdapter}})
+    const env=await captureSessionEnvironment()
+    expect(env).toMatchObject({userAgent:'test-browser',webgpu:{adapterAvailable:true,vendor:'test',shaderF16:true}})
+    expect(env.webgpu.architecture).toBeUndefined()
+    expect(requestDevice).not.toHaveBeenCalled()
+  })
+  it('shares a lazy page snapshot without repeating the adapter query', async () => {
+    const requestAdapter=vi.fn(async()=>null)
+    vi.stubGlobal('navigator',{gpu:{requestAdapter}})
+    const first=getSessionEnvironment()
+    expect(getSessionEnvironment()).toBe(first)
+    await first
+    expect(requestAdapter).toHaveBeenCalledTimes(1)
+  })
+  it('records a rejected adapter probe as unknown, not unavailable', async () => {
+    vi.stubGlobal('navigator',{gpu:{requestAdapter:async()=>{throw Error('redacted')}}})
+    expect((await captureSessionEnvironment()).webgpu).toEqual({})
+  })
+  it('records missing WebGPU without inventing adapter identity', async () => {
+    vi.stubGlobal('navigator',{userAgent:'no-gpu'})
+    const env=await captureSessionEnvironment()
+    expect(env.webgpu).toEqual({adapterAvailable:false})
   })
 })

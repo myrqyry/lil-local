@@ -12,11 +12,16 @@ import {
 import type { Tensor } from '@litertjs/core'
 import type { InferenceContext, ModelAdapter, TensorSpec } from '../adapters/types'
 import { createModelLibraryAssetResolver, registerModelAssets } from '../modelStorage'
+import { createSha256Hasher } from '@lil-local/browser-cache/verified'
+import { getSessionEnvironment, type SessionAssetProvenance } from '../runtimePathReceipt'
 import {
   createRuntimePathProof,
+  telemetryWindowSince,
   type RuntimeOperation,
   type RuntimePathProof,
 } from '../runtimePathProof'
+
+const SESSION_TELEMETRY_LIMIT = 256
 
 export type Accelerator = BackendPreference
 
@@ -112,13 +117,43 @@ export function useModelRunner(): UseModelRunnerReturn {
   const adapterRef = useRef<ModelAdapter | null>(null)
   const loadControllerRef = useRef<AbortController | null>(null)
   const requestIdRef = useRef(0)
+  const assetEvidenceRef = useRef(new Map<string, SessionAssetProvenance>())
+  const graphEvidencePaths = useRef(new Set<string>())
 
   const ensureRuntime = useCallback(() => {
     if (!runtimePromiseRef.current) {
+      const assets = createModelLibraryAssetResolver(modelBase)
+      const evidence = new Map<string, SessionAssetProvenance>()
+      assetEvidenceRef.current = evidence
       runtimePromiseRef.current = createLiteRtRuntime({
         backend: 'auto',
-        assets: createModelLibraryAssetResolver(modelBase),
-        telemetryLimit: 256,
+        assets: {
+          ...assets,
+          async resolve(asset, options) {
+            const bytes = await assets.resolve(asset, options)
+            if (!graphEvidencePaths.current.has(asset.path)) return bytes
+            // The digest describes the actual bytes returned to this runtime;
+            // without a publisher pin it is not a verification verdict.
+            const observation: SessionAssetProvenance = {path:asset.path,bytes:bytes.byteLength,evidence:'observed-bytes'}
+            try {
+              const hash = createSha256Hasher()
+              // Keep large diagnostic hashes cooperative and avoid copying the
+              // checkpoint. This is load-time work, never repeated per inference.
+              const view = new Uint8Array(bytes)
+              const chunkBytes = 8 * 1024 * 1024
+              for (let offset = 0; offset < view.length; offset += chunkBytes) {
+                options?.signal?.throwIfAborted()
+                hash.update(view.subarray(offset, offset + chunkBytes))
+                if (offset + chunkBytes < view.length) await new Promise<void>(resolve => setTimeout(resolve, 0))
+              }
+              observation.sha256 = hash.digestHex()
+              observation.evidence = 'observed-digest'
+            } catch { /* evidence collection must not prevent loading */ }
+            evidence.set(asset.path, observation)
+            return bytes
+          },
+        },
+        telemetryLimit: SESSION_TELEMETRY_LIMIT,
       }).catch((cause) => {
         runtimePromiseRef.current = null
         throw cause
@@ -159,6 +194,7 @@ export function useModelRunner(): UseModelRunnerReturn {
         ...(adapter.graphs ?? []),
       ]
       const graphPaths = graphEntries.map((graph) => graph.modelPath)
+      graphEvidencePaths.current = new Set(graphPaths)
       registerModelAssets(adapter.modelId, graphPaths)
       const runtime = await ensureRuntime()
       const previous = adapterRef.current
@@ -181,6 +217,7 @@ export function useModelRunner(): UseModelRunnerReturn {
       adapterRef.current = adapter
       setAccelerator(target)
       setLoaded(true)
+      void getSessionEnvironment()
       refreshRuntimeState(runtime, adapter, target)
     } catch (cause) {
       if (requestId !== requestIdRef.current) return
@@ -234,12 +271,13 @@ export function useModelRunner(): UseModelRunnerReturn {
       return
     }
 
+    const requestId = requestIdRef.current
     setOperation('inference')
     setRuntimePathProof(null)
     setError(null)
     try {
       const runtime = await ensureRuntime()
-      const telemetryStart = runtime.liteRt.getTelemetry().length
+      const telemetryBefore = runtime.liteRt.getTelemetry()
       const { parsed, raw } = await withTensorScope(async scope => {
         if (adapter.run) {
           const ctx: InferenceContext = {
@@ -297,22 +335,30 @@ export function useModelRunner(): UseModelRunnerReturn {
           return { parsed, raw }
         }
       })
+      if (requestId !== requestIdRef.current || adapterRef.current !== adapter) return
       setOutputTensors(raw)
       setOutputSpecs(raw ? adapter.outputSpecs : [])
       setOutputs(parsed)
       const runtimeState = refreshRuntimeState(runtime, adapter, accelerator)
+      const window = telemetryWindowSince(telemetryBefore, runtimeState.telemetry, SESSION_TELEMETRY_LIMIT)
+      const environment = await getSessionEnvironment()
+      if (adapterRef.current !== adapter || requestId !== requestIdRef.current) return
       setRuntimePathProof(createRuntimePathProof({
         adapter,
         selectedBackend: accelerator,
         modelInfo: runtimeState.info,
         telemetry: runtimeState.telemetry,
-        telemetryStart,
+        telemetryStart: window.start,
+        telemetryPossiblyTruncated: window.possiblyTruncated,
         outputCount: Object.keys(parsed).length,
+        environment,
+        assetProvenance: [adapter.metadata.modelPath, ...(adapter.graphs ?? []).map(graph => graph.modelPath)]
+          .map(path => assetEvidenceRef.current.get(path) ?? {path,evidence:'unknown' as const}),
       }))
     } catch (cause) {
-      setError(errorMessage(cause))
+      if (requestId === requestIdRef.current) setError(errorMessage(cause))
     } finally {
-      setOperation('idle')
+      if (requestId === requestIdRef.current) setOperation('idle')
     }
   }, [accelerator, ensureRuntime, refreshRuntimeState])
 

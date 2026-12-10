@@ -1,7 +1,10 @@
+import { SessionReceiptBar } from './SessionReceiptBar'
+import type { SessionEvidenceReceipt } from '../runtimePathReceipt'
 import { useEffect, useRef, useState } from 'react'
 import { BrowserSubstrateRunner } from '@lil-local/inference-core'
 import {
   D1_MODEL_REVISION,
+  D1_MODEL_ID,
   type D1Decision,
   type D1Question,
   type D1LoadPhase,
@@ -34,6 +37,8 @@ export function D1DecisionPanel() {
   const [status, setStatus] = useState('Not loaded')
   const [error, setError] = useState('')
   const [answer, setAnswer] = useState<D1Decision | null>(null)
+  const [receipt,setReceipt]=useState<SessionEvidenceReceipt|null>(null)
+  const loadTime=useRef<number|undefined>(undefined)
   const [loading, setLoading] = useState(false)
   const [deciding, setDeciding] = useState(false)
   const pipeline = useRef<BrowserSubstrateRunner<D1SubstrateInput, D1Decision, D1LoadPhase> | null>(null)
@@ -66,6 +71,7 @@ export function D1DecisionPanel() {
     loadAbort.current = controller
     pendingLoad.current = loaded
     try {
+      const started=performance.now()
       await loaded.load(phase => {
         if (requestId === generation.current) {
           setStatus(phase === 'tokenizer'
@@ -82,6 +88,7 @@ export function D1DecisionPanel() {
       // Prevent a last-moment Stop click from disposing a successfully adopted session.
       if (pendingLoad.current === loaded) pendingLoad.current = null
       pipeline.current = loaded
+      loadTime.current=performance.now()-started
     } catch (reason) {
       if (requestId === generation.current) {
         if (controller.signal.aborted) {
@@ -156,7 +163,15 @@ export function D1DecisionPanel() {
     setError('')
     setAnswer(null)
     try {
-      setAnswer(await instance.run({ state, question: payload }))
+      const result=await instance.run({ state, question: payload })
+      setAnswer(result)
+      setReceipt({
+        substrateId:d1OnnxSubstrate.id,modelId:D1_MODEL_ID,modelRevision:result.modelRevision,
+        requestedBackend:result.backend,
+        timings:{loadMs:loadTime.current,inferenceMs:result.elapsedMs},
+        warnings:['Provider requested WebGPU; physical execution placement is not independently measured.','Decision scores are uncalibrated.'],
+        capturedAt:new Date().toISOString(),
+      })
     } catch (reason) {
       setError(String(reason))
     } finally {
@@ -249,6 +264,7 @@ export function D1DecisionPanel() {
               <span className="tabular-nums">{(probability * 100).toFixed(2)}%</span>
             </div>
           ))}
+          {receipt && <SessionReceiptBar receipt={receipt} />}
           <p className="text-xs text-on-surface-variant">
             {answer.elapsedMs.toFixed(1)} ms · ONNX Runtime Web · WebGPU requested
             · Raw, uncalibrated probabilities; no action authorization or persistent qualification.

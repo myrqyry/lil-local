@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LiteRtTelemetryRecord } from '@lil-local/runtime-litert'
-import { createRuntimePathProof } from './runtimePathProof'
+import { createRuntimePathProof, telemetryWindowSince } from './runtimePathProof'
 
 const adapter = {
   modelId: 'tiny-model',
@@ -233,5 +233,19 @@ describe('createRuntimePathProof', () => {
       ['decoder', 'wasm', 'webgpu'],
       ['decoder', 'wasm', 'webgpu'],
     ])
+  })
+})
+
+
+describe('session telemetry window', () => {
+  it('finds the new records even when the bounded runtime buffer was already full', () => {
+    const before = Array.from({length: 3}, (_,i)=>event({timestamp:String(i)}))
+    const latest=event({timestamp:'3'})
+    expect(telemetryWindowSince(before,[...before.slice(1),latest],3)).toEqual({start:2,possiblyTruncated:false})
+  })
+  it('does not discard the new suffix when all previous events were evicted', () => {
+    const before=[event({timestamp:'old'})]
+    const after=Array.from({length:3},(_,i)=>event({timestamp:'new'+i}))
+    expect(telemetryWindowSince(before,after,3)).toEqual({start:0,possiblyTruncated:true})
   })
 })

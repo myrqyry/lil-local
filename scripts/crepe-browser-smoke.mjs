@@ -3,6 +3,7 @@ import { preview } from 'vite'
 import { chromium } from 'playwright'
 import { resolve } from 'node:path'
 import { readFile, writeFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 const modelPath=process.argv[2]
 assert.ok(modelPath,'provide the actual local CREPE TFLite weights')
 const server=await preview({root:resolve('apps/playground'),configFile:false,preview:{host:'127.0.0.1',port:0,strictPort:true}})
@@ -11,6 +12,13 @@ try{
  const origin='http://127.0.0.1:'+server.httpServer.address().port
  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--disable-dev-shm-usage']})
  const page=await browser.newPage({acceptDownloads:true})
+ await page.addInitScript(()=>{
+  globalThis.__receiptAdapterQueries=0
+  if(navigator.gpu) {
+   const original=navigator.gpu.requestAdapter.bind(navigator.gpu)
+   navigator.gpu.requestAdapter=(...args)=>{globalThis.__receiptAdapterQueries++;return original(...args)}
+  }
+ })
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE',m.text().slice(0,300))})
@@ -28,6 +36,7 @@ try{
  await page.getByRole('searchbox',{name:'Search models'}).fill('CREPE')
  await page.getByRole('button',{name:/CREPE.*Select to inspect details/}).click()
  await page.getByLabel('Test backend').selectOption('wasm')
+ assert.equal(await page.evaluate(()=>globalThis.__receiptAdapterQueries),0,'catalog selection must not probe GPU')
  console.log('CREPE_SELECTED')
  await page.getByRole('button',{name:/^(Download|Load) CREPE/}).click()
  await page.getByRole('button',{name:/Run Inference · WASM/}).waitFor({timeout:120000})
@@ -52,6 +61,25 @@ try{
  assert.equal(rows.length,30)
  assert.equal(rows[0][1],'');assert.equal(rows[29][1],'')
  assert.ok(rows.slice(12,18).every(r=>Math.abs(Number(r[1])-440)<12),JSON.stringify(rows))
+ const pendingReceipt=page.waitForEvent('download')
+ await page.getByRole('button',{name:'Download unified session proof JSON'}).click()
+ const receipt=JSON.parse(await readFile(await (await pendingReceipt).path(),'utf8'))
+ assert.equal(receipt.schemaVersion,2)
+ assert.equal(receipt.substrateId,'litertjs')
+ assert.equal(receipt.resolvedBackend,'wasm')
+ assert.ok(receipt.environment.userAgent)
+ assert.equal(receipt.environment.wasm.simd,true)
+ assert.ok(receipt.timings.inferenceMs>=0)
+ // CREPE skips zero-variance windows; the contour contains 30 frames but
+ // only 17 overlap the non-silent portion of this fixed waveform.
+ assert.equal(receipt.litertProof.inferenceEvents.length,17)
+ const actualModel=await readFile(modelPath)
+ const digest=createHash('sha256').update(actualModel).digest('hex')
+ const asset=receipt.assetProvenance.find(a=>a.path.endsWith('crepe_full_fp16.tflite'))
+ assert.equal(asset.sha256,digest)
+ assert.equal(asset.bytes,actualModel.length)
+ assert.equal(asset.evidence,'observed-digest')
+ console.log('CREPE_RECEIPT_PASS',JSON.stringify({schemaVersion:receipt.schemaVersion,backend:receipt.resolvedBackend,environment:receipt.environment,asset,events:receipt.litertProof.inferenceEvents.length}))
  assert.deepEqual(errors,[])
  assert.ok(requests>0)
  if(process.env.CREPE_EVIDENCE){await writeFile(process.env.CREPE_EVIDENCE+'/browser-contour.csv',csv);await page.screenshot({path:process.env.CREPE_EVIDENCE+'/browser-contour.png',fullPage:true})}

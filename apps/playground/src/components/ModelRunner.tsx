@@ -4,7 +4,8 @@ import { useModelRunner } from '../hooks/useModelRunner'
 import type { Accelerator } from '../hooks/useModelRunner'
 import type { ModelAdapter, TensorSpec } from '../adapters/types'
 import { getTartGuideMessage } from '../tartGuide'
-import { downloadRuntimePathReceipt } from '../runtimePathReceipt'
+import { downloadRuntimePathReceipt, createLiteRtSessionReceipt } from '../runtimePathReceipt'
+import { SessionReceiptBar } from './SessionReceiptBar'
 import {
   clearStoredModels,
   listOrphanedModels,
@@ -496,6 +497,7 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
                           >
                             Download session proof JSON
                           </button>
+                          <SessionReceiptBar receipt={createLiteRtSessionReceipt(runtimePathProof)} />
                           <div className="mt-2 space-y-1.5 font-mono text-[11px] text-on-surface-variant">
                             {runtimePathProof.graphBackends.map((graph) => (
                               <div key={graph.graph} className="rounded-md bg-surface/45 px-2 py-1.5">

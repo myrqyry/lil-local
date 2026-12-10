@@ -1,3 +1,4 @@
+import type { SessionEnvironment, SessionAssetProvenance } from './runtimePathReceipt'
 import type { LiteRtModelInfo, LiteRtTelemetryRecord } from '@lil-local/runtime-litert'
 import type { ModelAdapter, ModelVerification } from './adapters/types'
 
@@ -30,12 +31,16 @@ export interface RuntimePathProof {
   mainGraphRequestedBackend: string
   mainGraphResolvedBackend: string
   compileDurationMs: number
+  compileTimingObserved?: boolean
+  telemetryPossiblyTruncated?: boolean
   fallbackCount: number
   outputCount: number
   graphBackends: readonly RuntimePathGraphBackend[]
   inferenceEvents: readonly RuntimePathInferenceEvent[]
   durableVerification: ModelVerification | null
   capturedAt: string
+  environment?: SessionEnvironment
+  assetProvenance?: readonly SessionAssetProvenance[]
 }
 
 interface CreateRuntimePathProofOptions {
@@ -44,8 +49,11 @@ interface CreateRuntimePathProofOptions {
   modelInfo: LiteRtModelInfo | null
   telemetry: readonly LiteRtTelemetryRecord[]
   telemetryStart: number
+  telemetryPossiblyTruncated?: boolean
   outputCount: number
   capturedAt?: string
+  environment?: SessionEnvironment
+  assetProvenance?: readonly SessionAssetProvenance[]
 }
 
 function copyVerification(verification: ModelVerification | undefined): ModelVerification | null {
@@ -59,6 +67,21 @@ function copyVerification(verification: ModelVerification | undefined): ModelVer
 function graphName(adapter: CreateRuntimePathProofOptions['adapter'], modelPath: string): string {
   if (modelPath === adapter.metadata.modelPath) return 'main'
   return adapter.graphs?.find((graph) => graph.modelPath === modelPath)?.name ?? modelPath
+}
+
+/** The runtime exposes a bounded ring of record references. Find its last
+ * pre-run entry rather than slicing at a length that stops growing at capacity.
+ * If the boundary was evicted, retain the observed suffix but flag uncertainty. */
+export function telemetryWindowSince(
+  before: readonly LiteRtTelemetryRecord[],
+  after: readonly LiteRtTelemetryRecord[],
+  capacity: number,
+): {start:number; possiblyTruncated:boolean} {
+  if (!before.length) return {start:0,possiblyTruncated:after.length >= capacity}
+  const boundary = after.indexOf(before[before.length - 1])
+  return boundary >= 0
+    ? {start:boundary+1,possiblyTruncated:false}
+    : {start:0,possiblyTruncated:true}
 }
 
 /**
@@ -98,6 +121,7 @@ export function createRuntimePathProof(options: CreateRuntimePathProofOptions): 
   const graphBackends = [...graphBackendMap.values()]
   const fallbackCount = graphBackends.reduce((total, graph) => total + graph.fallbackCount, 0)
 
+  const mainTelemetry = options.telemetry.slice(options.telemetryStart).filter(entry => entry.event === 'inference' && entry.modelPath === options.adapter.metadata.modelPath).pop()
   const mainEvent = [...inferenceEvents]
     .reverse()
     .find((entry) => entry.modelPath === options.adapter.metadata.modelPath)
@@ -108,12 +132,16 @@ export function createRuntimePathProof(options: CreateRuntimePathProofOptions): 
     selectedBackend: options.selectedBackend,
     mainGraphRequestedBackend: options.modelInfo?.requestedBackend ?? mainEvent?.requestedBackend ?? 'unknown',
     mainGraphResolvedBackend: options.modelInfo?.resolvedBackend ?? mainEvent?.resolvedBackend ?? 'unknown',
-    compileDurationMs: options.modelInfo?.compileDurationMs ?? 0,
+    compileDurationMs: options.modelInfo?.compileDurationMs ?? mainTelemetry?.compileDurationMs ?? 0,
+    compileTimingObserved: options.modelInfo !== null || mainTelemetry !== undefined,
+    telemetryPossiblyTruncated: options.telemetryPossiblyTruncated,
     fallbackCount,
     outputCount: options.outputCount,
     graphBackends,
     inferenceEvents,
     durableVerification: copyVerification(options.adapter.verification),
     capturedAt: options.capturedAt ?? new Date().toISOString(),
+    environment: options.environment,
+    assetProvenance: options.assetProvenance,
   }
 }
