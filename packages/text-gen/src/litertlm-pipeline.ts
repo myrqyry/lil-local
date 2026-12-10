@@ -306,7 +306,7 @@ export type LiteRtLmBackend = Exclude<Backend, 'webnn'>;
 export type LiteRtLmModelSource =
   | string
   | Blob
-  | (() => string | Blob | ReadableStream<Uint8Array>);
+  | ((signal: AbortSignal) => string | Blob | ReadableStream<Uint8Array> | Promise<string | Blob | ReadableStream<Uint8Array>>);
 
 export interface LiteRtLmTextPipelineOptions {
   // Base the manifest's repo-relative asset path is resolved against. Omit to
@@ -321,6 +321,7 @@ export interface LiteRtLmTextPipelineOptions {
   // Downstream consumers may already own/persist model bytes. A stream is
   // intentionally supplied through a factory because ReadableStream is one-shot
   // and a cancelled/failed load must be able to request a fresh source on retry.
+  // An async factory may stage a verified local file using the load signal.
   model?: LiteRtLmModelSource;
   maxContextTokens?: number;
 }
@@ -426,7 +427,7 @@ export class LiteRtLmTextPipeline
       const model =
         configuredModel !== undefined
           ? typeof configuredModel === 'function'
-            ? configuredModel()
+            ? await configuredModel(controller.signal)
             : configuredModel
           : await this.resolveModelInput(modelPath, controller.signal);
       if (cancelled()) {

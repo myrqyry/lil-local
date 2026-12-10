@@ -8,6 +8,7 @@ import {
   type ModelAsset,
   type ModelManifest,
 } from '@lil-local/inference-core'
+import { createSha256Hasher } from '@lil-local/browser-cache/verified'
 
 const CACHE_NAME = 'lil-tart-model-library-v1'
 const CACHE_PATH = '/__lil_tart_model_cache__/'
@@ -207,6 +208,59 @@ export function createModelLibraryAssetResolver(
       })
     },
   }
+}
+
+/** Stage a pinned checkpoint into the existing model library without a whole
+ * ArrayBuffer or tee. Cache.put publishes only after the verified body reaches
+ * EOF; the engine subsequently reads the committed response as a stream.
+ * Storage failure is explicit, rather than silently downloading twice. */
+export async function openVerifiedModelStream(
+  base: string,
+  manifest: ModelManifest,
+  path: string,
+  options?: AssetRequestOptions,
+): Promise<ReadableStream<Uint8Array>> {
+  const asset = manifest.assets.find(candidate => candidate.path === path)
+  if (!asset || !asset.bytes || !asset.sha256 || !/^[a-f0-9]{64}$/i.test(asset.sha256)) {
+    throw new Error('Streaming model cache requires an exact pinned manifest path, byte length and SHA-256')
+  }
+  options?.signal?.throwIfAborted()
+  const storage = cacheStorage()
+  if (!storage) throw new Error('Browser model storage is unavailable')
+  const cache = await storage.open(CACHE_NAME)
+  const assetUrl = resolvedAssetUrl(path, base)
+  const key = cacheKey(manifest.modelId, assetUrl)
+  const digest = asset.sha256.toLowerCase()
+  const matches = (response: Response | undefined) => response?.body
+    && response.headers.get('x-lil-local-sha256') === digest
+    && response.headers.get('x-lil-tart-bytes') === String(asset.bytes)
+  let saved = await cache.match(key)
+  options?.signal?.throwIfAborted()
+  if (matches(saved)) return saved!.body!
+  // Do not delete older bytes before a verified replacement has committed.
+  // A single consumer provides backpressure all the way to the network.
+  const resolver = createManifestVerifyingAssetResolver(
+    manifest, createHttpAssetResolver(normalizeBase(base)), { createHasher: createSha256Hasher },
+  )
+  const stream = await resolver.stream!(asset, options)
+  try {
+    await cache.put(key, new Response(stream, { headers: {
+      'content-type': asset.mimeType ?? 'application/octet-stream',
+      'x-lil-tart-bytes': String(asset.bytes),
+      'x-lil-tart-model-id': manifest.modelId,
+      'x-lil-tart-asset-url': assetUrl,
+      'x-lil-tart-base': normalizeBase(base),
+      'x-lil-tart-asset-path': path,
+      'x-lil-local-sha256': digest,
+    } }))
+  } catch (error) {
+    if (!stream.locked) await stream.cancel(error).catch(() => undefined)
+    throw error
+  }
+  options?.signal?.throwIfAborted()
+  saved = await cache.match(key)
+  if (!matches(saved)) throw new Error('Verified model was not retained by browser storage')
+  return saved!.body!
 }
 
 export async function listStoredModels(base: string): Promise<StoredModelInfo[]> {

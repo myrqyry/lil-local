@@ -4,6 +4,7 @@ import { createLiteRtRuntime, type ManagedLiteRtRuntimeContext } from '@lil-loca
 import {
   createModelLibraryAssetResolver,
   listStoredModels,
+  openVerifiedModelStream,
   pruneSupersededModelCaches,
   registerModelAssets,
   removeStoredModel,
@@ -64,6 +65,7 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
   const [error, setError] = useState<string | null>(null)
   const [storedInfo, setStoredInfo] = useState<StoredModelInfo | null>(null)
   const [storageBusy, setStorageBusy] = useState(false)
+  const [saveDownload, setSaveDownload] = useState(true)
 
   const pipelineRef = useRef<AnyPipeline | null>(null)
   const ctxRef = useRef<ManagedLiteRtRuntimeContext | null>(null)
@@ -92,6 +94,7 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
     const m = MODELS.find(x => x.id === id) ?? MODELS[0]
     setStatus('Loading...')
     setError(null)
+    setProgress('')
 
     let ctx: ManagedLiteRtRuntimeContext | null = null
     let nextPipeline: AnyPipeline | null = null
@@ -118,7 +121,20 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
 
       ctxRef.current = ctx
       nextPipeline =
-        m.kind === 'text' ? new LiteRtLmTextPipeline(m.manifest, { modelBase: MODEL_BASE })
+        m.kind === 'text' ? new LiteRtLmTextPipeline(m.manifest, saveDownload ? {
+          model: async signal => {
+            const asset = m.manifest.assets.find(a => a.id === 'model')!
+            if (generation === loadGenerationRef.current) setProgress('Checking local model download…')
+            const stream = await openVerifiedModelStream(MODEL_BASE, m.manifest, asset.path, {
+              signal,
+              onProgress: p => {
+                if (generation === loadGenerationRef.current) setProgress(`Downloading & verifying · ${(p.loadedBytes / 1e6).toFixed(0)} MB`)
+              },
+            })
+            if (generation === loadGenerationRef.current) setProgress('Loading verified model from device…')
+            return stream
+          },
+        } : { modelBase: MODEL_BASE })
         : m.kind === 'colbert' ? new ColBertPipeline({ manifest: m.manifest })
         : new EncoderPipeline({ manifest: m.manifest })
 
@@ -135,7 +151,7 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
       setProgress('')
       await pruneSupersededModelCaches(m.manifest.modelId, MODEL_BASE)
       const stored = await listStoredModels(MODEL_BASE)
-      setStoredInfo(m.kind === 'text' ? null : stored.find((model) => model.modelId === m.manifest.modelId) ?? null)
+      if (generation === loadGenerationRef.current) setStoredInfo(stored.find((model) => model.modelId === m.manifest.modelId) ?? null)
     } catch (e: unknown) {
       if (generation !== loadGenerationRef.current) return
       if (nextPipeline) {
@@ -144,14 +160,17 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
       ctx?.liteRt.dispose()
       if (ctxRef.current === ctx) ctxRef.current = null
       setStatus('Load failed')
+      setProgress('')
       setError(String(e))
+      const stored = await listStoredModels(MODEL_BASE)
+      if (generation === loadGenerationRef.current) setStoredInfo(stored.find(model => model.modelId === m.manifest.modelId) ?? null)
     }
   }
 
   const refreshStoredInfo = useCallback(async (id: string) => {
     const m = MODELS.find((model) => model.id === id) ?? MODELS[0]
     const stored = await listStoredModels(MODEL_BASE)
-    setStoredInfo(m.kind === 'text' ? null : stored.find((model) => model.modelId === m.manifest.modelId) ?? null)
+    setStoredInfo(stored.find((model) => model.modelId === m.manifest.modelId) ?? null)
   }, [])
 
   useEffect(() => {
@@ -249,7 +268,7 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
           <div className="text-sm text-on-surface-variant">Status: {status}</div>
           {entry.kind === 'text' && (
             <div className="mt-0.5 text-[11px] text-on-surface-variant">
-              Text weights stream on each load; not saved in the model library.
+              {saveDownload ? 'Text weights are verified and saved locally before loading. Remove download to reclaim storage.' : 'Text weights stream on each load from the pinned URL without SHA-256 verification or a saved copy.'}
             </div>
           )}
           {storedInfo && (
@@ -267,6 +286,10 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
         </select>}
       </div>
 
+      {entry.kind === 'text' && <label className="flex items-center gap-2 text-xs text-on-surface-variant">
+        <input type="checkbox" checked={saveDownload} disabled={status === 'Loading...' || status === 'Ready' || storageBusy} onChange={event => setSaveDownload(event.target.checked)} />
+        Save verified download
+      </label>}
       <div className="flex flex-wrap gap-2">
         {status !== 'Ready' ? (
           <button
@@ -275,7 +298,7 @@ export function LfmPipelinePanel({initialPreset}: {initialPreset?:string} = {}) 
             disabled={status === 'Loading...' || storageBusy}
             className="rounded-full bg-primary px-5 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
           >
-            {status === 'Loading...' ? 'Loading…' : storedInfo ? 'Load from device' : 'Download & load'}
+            {status === 'Loading...' ? 'Loading…' : entry.kind === 'text' && !saveDownload ? 'Stream & load' : storedInfo ? 'Load from device' : 'Download & load'}
           </button>
         ) : (
           <button

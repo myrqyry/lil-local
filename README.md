@@ -186,7 +186,13 @@ The playground is a model launcher rather than a click-to-download catalog.
 
 Special multi-graph experiences such as Qwen3-TTS, the Gemma 4 browser text workspace, and the LFM pipeline page
 also require an explicit load/prepare action instead of doing heavy runtime work just
-because the page was opened.
+because the page was opened. The LFM2.5 Instruct and Thinking text cards now stage their
+pinned checkpoints in the existing model library using streaming SHA-256 verification
+before native loading. Subsequent loads reuse committed bytes; cache hits trust the
+stored verification marker and byte metadata. The first load waits for persistence
+and verification, rather than teeing a network stream into an unbounded second queue.
+If browser storage is unavailable, explicitly uncheck Save verified download to use
+the previous uncached, pinned-URL streaming path (without a SHA-256 verdict).
 
 ### Lil Local guide
 

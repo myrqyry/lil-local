@@ -695,6 +695,15 @@ describe("LiteRtLmTextPipeline", () => {
     }
   });
 
+  it("awaits a host-owned asynchronous stream factory before creating an engine", async () => {
+    const stream = new Blob(['checkpoint']).stream();
+    const source = vi.fn(async (_signal: AbortSignal) => stream);
+    const p = new LiteRtLmTextPipeline(litertLmManifest, {model:source});
+    await p.loadForBackend("webgpu");
+    expect(source).toHaveBeenCalledWith(expect.any(AbortSignal));
+    expect(mockEngineCreate).toHaveBeenCalledWith(expect.objectContaining({model:stream}));
+  });
+
   it("maps generic WebGPU to LiteRT-LM GPU_ARTISAN numeric backend so the native streaming loader is used", async () => {
     const p = new LiteRtLmTextPipeline(litertLmManifest, {model:new Blob(['checkpoint'])});
     await p.loadForBackend("webgpu");

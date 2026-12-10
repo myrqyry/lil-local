@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ModelManifest } from '@lil-local/inference-core'
 import {
   createModelLibraryAssetResolver,
+  openVerifiedModelStream,
   registerModelAssets,
   listOrphanedModels,
   listStoredModels,
@@ -21,6 +22,7 @@ interface FakeEntry {
   path?: string
   body?: ArrayBuffer
   readError?: Error
+  sha256?: string
 }
 
 // One shared store, so deletions persist across open() calls the way real
@@ -44,6 +46,7 @@ function cache() {
       const response = new Response(entry.body ?? new Uint8Array(entry.bytes), {
         headers: {
           'x-lil-tart-bytes': String(entry.bytes),
+          ...(entry.sha256 ? { 'x-lil-local-sha256': entry.sha256 } : {}),
           'x-lil-tart-asset-url': entry.assetUrl,
           ...(entry.base ? { 'x-lil-tart-base': entry.base } : {}),
           ...(entry.path ? { 'x-lil-tart-asset-path': entry.path } : {}),
@@ -65,6 +68,7 @@ function cache() {
         assetUrl: response.headers.get('x-lil-tart-asset-url')!,
         base: response.headers.get('x-lil-tart-base') ?? undefined,
         path: response.headers.get('x-lil-tart-asset-path') ?? undefined,
+        sha256: response.headers.get('x-lil-local-sha256') ?? undefined,
       })
     },
     delete: async (request: Request) => store.delete(request.url),
@@ -401,6 +405,57 @@ describe('integrity-aware model library resolver', () => {
       sha256: '039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81',
     }],
   }
+
+  it('persists a verified stream and reopens it without another fetch', async () => {
+    const fetchMock = vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(Uint8Array.of(1)); c.enqueue(Uint8Array.of(2, 3)); c.close() },
+    })))
+    vi.stubGlobal('fetch', fetchMock)
+    for (let i = 0; i < 2; i++) {
+      const stream = await openVerifiedModelStream(HF, manifest, asset.path)
+      expect(new Uint8Array(await new Response(stream).arrayBuffer())).toEqual(Uint8Array.of(1, 2, 3))
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await listStoredModels(HF)).toEqual([{ modelId, bytes: 3, assets: 1 }])
+    await removeStoredModel(modelId, HF)
+    expect(store.size).toBe(0)
+  })
+
+  it('never commits a corrupted stream or hands it to a model loader', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(Uint8Array.of(1, 2, 4))))
+    await expect(openVerifiedModelStream(HF, manifest, asset.path)).rejects.toThrow()
+    expect(store.size).toBe(0)
+  })
+
+  it('preserves a prior cached body when the attempted replacement fails integrity', async () => {
+    const url = cacheKeyUrl(modelId, assetUrl)
+    seed([{url, bytes:3, body:Uint8Array.of(4,5,6).buffer, assetUrl, path:asset.path, base:HF}])
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(Uint8Array.of(7,8,9))))
+    await expect(openVerifiedModelStream(HF, manifest, asset.path)).rejects.toThrow()
+    expect(new Uint8Array(store.get(url)!.body!)).toEqual(Uint8Array.of(4,5,6))
+    expect(store.get(url)!.sha256).toBeUndefined()
+  })
+
+  it('does not publish a partially downloaded model when cancelled', async () => {
+    const abort = new AbortController()
+    const cancelled = vi.fn()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(Uint8Array.of(1)) },
+      cancel: cancelled,
+    }))))
+    await expect(openVerifiedModelStream(HF, manifest, asset.path, {
+      signal:abort.signal, onProgress:() => abort.abort(),
+    })).rejects.toThrow()
+    expect(store.size).toBe(0)
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalled())
+  })
+
+  it('rejects a manifest path lacking an exact pinned digest before fetching', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(openVerifiedModelStream(HF, manifest, 'other.bin')).rejects.toThrow(/manifest|pinned/i)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
 
   it('does not persist fresh bytes that fail integrity verification', async () => {
     registerModelAssets(modelId, [asset.path])
