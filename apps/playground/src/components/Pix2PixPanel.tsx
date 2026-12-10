@@ -1,3 +1,4 @@
+import { AdmittedSubstrateRunner } from '../workspaceAdmission'
 import { SessionReceiptBar } from './SessionReceiptBar'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -337,7 +338,7 @@ export function Pix2PixPanel({initialPreset}: {initialPreset?:string} = {}) {
 
     const requestId = ++generation.current
     const controller = new AbortController()
-    const localRunner = new BrowserSubstrateRunner(
+    const localRunner = new AdmittedSubstrateRunner(
       createPix2PixEdge2ShoesSubstrate({
         assets: createPix2PixPersistentAssetResolver(undefined, undefined, weightFormat),
         weightFormat,

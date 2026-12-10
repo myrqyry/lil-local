@@ -92,6 +92,8 @@ export interface ManagedLiteRtRuntime {
   supportsGpuBufferTensors(): boolean
   disposeModel(path: string): void
   dispose(): void
+  /** Wait for detached native compilation to settle after disposing. Settle inference/readback first. */
+  disposeAsync(): Promise<void>
 }
 
 export interface ManagedLiteRtRuntimeContext extends RuntimeContext {

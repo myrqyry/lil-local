@@ -19,6 +19,32 @@ try{
    navigator.gpu.requestAdapter=(...args)=>{globalThis.__receiptAdapterQueries++;return original(...args)}
   }
  })
+ const admissionFixture=process.env.CREPE_ADMISSION==='1'
+ if(admissionFixture){
+  // Real browser Worker + production worker client; only the old Gemma
+  // worker's model execution is replaced by a controllable protocol fixture.
+  await page.addInitScript(()=>{
+   const NativeWorker=Worker
+   globalThis.__retirement={posted:false,terminated:false}
+   globalThis.Worker=new Proxy(NativeWorker,{construct(target,args){
+    const worker=Reflect.construct(target,args)
+    if(String(args[0]).includes('litertlm.worker-')){
+     const post=worker.postMessage.bind(worker),terminate=worker.terminate.bind(worker)
+     globalThis.__retirement.ack=()=>post({type:'fixture-ack'})
+     worker.postMessage=(message,...rest)=>{
+      if(message.type==='dispose')globalThis.__retirement.posted=true
+      return post(message,...rest)
+     }
+     worker.terminate=()=>{globalThis.__retirement.terminated=true;terminate()}
+    }
+    return worker
+   }})
+  })
+  await page.route('**/litertlm.worker-*.js',route=>route.fulfill({
+   contentType:'text/javascript',
+   body:"self.onmessage=({data})=>{if(data.type==='load')self.postMessage({type:'ready'});if(data.type==='fixture-ack')self.postMessage({type:'disposed'});}",
+  }))
+ }
  const errors=[]
  page.on('pageerror',e=>errors.push(e.message))
  page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE',m.text().slice(0,300))})
@@ -29,16 +55,45 @@ try{
    await route.fulfill({path:resolve('node_modules/@litertjs/core/wasm',file),contentType:file.endsWith('.wasm')?'application/wasm':'text/javascript',headers:{'Access-Control-Allow-Origin':'*'}})
  })
  await page.route('**/crepe_full_fp16.tflite',async route=>{
+   if(admissionFixture)assert.equal(await page.evaluate(()=>globalThis.__retirement.terminated),true,'new model request must follow worker retirement')
    requests++
    await route.fulfill({path:modelPath,contentType:'application/octet-stream',headers:{'Access-Control-Allow-Origin':'*'}})
  })
  await page.goto(origin)
+ if(admissionFixture){
+  assert.equal(await page.evaluate(()=>globalThis.__receiptAdapterQueries),0)
+  await page.getByRole('searchbox',{name:'Search models'}).fill('gemma 4')
+  await page.getByRole('button',{name:'Open Gemma 4 E2B · Web',exact:true}).click()
+  // Only the Gemma admission precheck uses this fixture adapter.
+  await page.evaluate(()=>{
+   globalThis.__gpuOwnDescriptor=Object.getOwnPropertyDescriptor(navigator,'gpu')
+   Object.defineProperty(navigator,'gpu',{configurable:true,value:{requestAdapter:async()=>({})}})
+  })
+  await page.getByRole('button',{name:'Load Gemma locally'}).click()
+  await page.getByRole('button',{name:'Generate with Gemma locally'}).waitFor()
+  await page.waitForFunction(()=>!document.querySelector('[aria-label="Generate with Gemma locally"]').disabled)
+  await page.evaluate(()=>{
+   if(globalThis.__gpuOwnDescriptor)Object.defineProperty(navigator,'gpu',globalThis.__gpuOwnDescriptor)
+   else delete navigator.gpu
+  })
+ }
  await page.getByRole('searchbox',{name:'Search models'}).fill('CREPE')
  await page.getByRole('button',{name:/CREPE.*Select to inspect details/}).click()
  await page.getByLabel('Test backend').selectOption('wasm')
  assert.equal(await page.evaluate(()=>globalThis.__receiptAdapterQueries),0,'catalog selection must not probe GPU')
  console.log('CREPE_SELECTED')
+ if(admissionFixture){
+  await page.waitForFunction(()=>globalThis.__retirement.posted)
+  assert.equal(await page.evaluate(()=>globalThis.__retirement.terminated),false)
+ }
  await page.getByRole('button',{name:/^(Download|Load) CREPE/}).click()
+ if(admissionFixture){
+  assert.equal(await page.evaluate(()=>globalThis.__retirement.terminated),false,'fixture must still be awaiting acknowledgement')
+  assert.equal(requests,0)
+  await page.evaluate(()=>globalThis.__retirement.ack())
+  await page.waitForFunction(()=>globalThis.__retirement.terminated)
+  console.log('WORKSPACE_ADMISSION_PASS: new explicit load waited for previous worker termination')
+ }
  await page.getByRole('button',{name:/Run Inference · WASM/}).waitFor({timeout:120000})
  console.log('CREPE_LOADED')
  const samples=16000*.3

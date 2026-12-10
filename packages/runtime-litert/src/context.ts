@@ -139,6 +139,7 @@ function safeDeleteModel(model: CompiledModel): void {
 class LiteRtRuntimeManager implements ManagedLiteRtRuntime {
   private readonly models = new Map<string, LoadedModel>()
   private readonly pendingLoads = new Map<string, PendingLoad>()
+  private readonly compiling = new Set<Promise<LoadedModel>>()
   private readonly modelGenerations = new Map<string, number>()
   private readonly telemetry: LiteRtTelemetryRecord[] = []
   private readonly diagnostics = new Map<string, InferenceDiagnostics>()
@@ -323,6 +324,13 @@ class LiteRtRuntimeManager implements ManagedLiteRtRuntime {
     this.tensorCopies = 0
   }
 
+  /** Callers must first settle their active inference/readback operations.
+   * Wait for actual native compilation, including detached cancelled loads. */
+  async disposeAsync(): Promise<void> {
+    this.dispose()
+    await Promise.allSettled([...this.compiling])
+  }
+
   private startPendingLoad(path: string, options: LiteRtModelOptions, key: string): PendingLoad {
     const controller = new AbortController()
     const runtimeSignal = this.options.signal
@@ -342,6 +350,7 @@ class LiteRtRuntimeManager implements ManagedLiteRtRuntime {
     let pending!: PendingLoad
     const promise = this.compile(path, { ...options, signal: controller.signal }, key, generation)
       .finally(() => {
+        this.compiling.delete(promise)
         pending.settled = true
         pending.detachRuntimeAbort?.()
         if (this.pendingLoads.get(key) === pending) this.pendingLoads.delete(key)
@@ -357,6 +366,7 @@ class LiteRtRuntimeManager implements ManagedLiteRtRuntime {
       settled: false,
       detachRuntimeAbort,
     }
+    this.compiling.add(promise)
     this.pendingLoads.set(key, pending)
     return pending
   }

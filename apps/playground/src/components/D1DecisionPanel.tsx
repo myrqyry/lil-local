@@ -1,3 +1,4 @@
+import { AdmittedSubstrateRunner } from '../workspaceAdmission'
 import { SessionReceiptBar } from './SessionReceiptBar'
 import type { SessionEvidenceReceipt } from '../runtimePathReceipt'
 import { useEffect, useRef, useState } from 'react'
@@ -67,7 +68,7 @@ export function D1DecisionPanel() {
     setAnswer(null)
     setStatus('Starting explicit WebGPU load…')
     const controller = new AbortController()
-    const loaded = new BrowserSubstrateRunner(d1OnnxSubstrate)
+    const loaded = new AdmittedSubstrateRunner(d1OnnxSubstrate)
     loadAbort.current = controller
     pendingLoad.current = loaded
     try {

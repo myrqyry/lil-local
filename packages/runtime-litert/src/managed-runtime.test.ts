@@ -84,6 +84,27 @@ describe('managed LiteRT runtime', () => {
     expect(loadAndCompile).toHaveBeenCalledTimes(1)
   })
 
+  it('awaits a native compile even after its cancelled subscriber removed it from the pending map', async () => {
+    let finish!: (model:unknown)=>void
+    const native=new Promise(resolve=>{finish=resolve})
+    vi.mocked(loadAndCompile).mockReturnValue(native as never)
+    const ctx=await createLiteRtRuntime({backend:'wasm',assets:{resolve:async()=>new ArrayBuffer(8)}})
+    const abort=new AbortController()
+    const load=ctx.liteRt.loadModel('late.tflite',{signal:abort.signal})
+    await vi.waitFor(()=>expect(loadAndCompile).toHaveBeenCalledOnce())
+    abort.abort()
+    await expect(load).rejects.toMatchObject({code:'CANCELLED'})
+    let retired=false
+    const closing=ctx.liteRt.disposeAsync().then(()=>{retired=true})
+    await Promise.resolve()
+    expect(retired).toBe(false)
+    const remove=vi.fn()
+    finish({delete:remove})
+    await closing
+    expect(remove).toHaveBeenCalledOnce()
+    expect(ctx.liteRt.getModelInfo('late.tflite')).toBeUndefined()
+  })
+
   it('does not let a disposed pending load repopulate the cache', async () => {
     let releaseFirst!: (model: unknown) => void
     let releaseSecond!: (model: unknown) => void

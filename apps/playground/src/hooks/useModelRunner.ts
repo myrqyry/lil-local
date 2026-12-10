@@ -1,3 +1,4 @@
+import {workspaceAdmission,type WorkspaceLease} from '../workspaceAdmission'
 import { copyFloatTensor } from '../numericTensor'
 import { withTensorScope } from './tensorScope'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -117,6 +118,44 @@ export function useModelRunner(): UseModelRunnerReturn {
   const adapterRef = useRef<ModelAdapter | null>(null)
   const loadControllerRef = useRef<AbortController | null>(null)
   const requestIdRef = useRef(0)
+  const admissionRef = useRef<Promise<WorkspaceLease>|null>(null)
+  const activeOperationRef = useRef<Promise<void>|null>(null)
+  const retirementRef = useRef<Promise<void>>(Promise.resolve())
+
+  const beginOperation = useCallback(() => {
+    let finish!:()=>void
+    const completion=new Promise<void>(resolve=>{finish=resolve})
+    activeOperationRef.current=completion
+    return ()=>{
+      finish()
+      if(activeOperationRef.current===completion)activeOperationRef.current=null
+    }
+  },[])
+
+  const retireRuntime = useCallback(() => {
+    loadControllerRef.current?.abort()
+    loadControllerRef.current=null
+    const admission=admissionRef.current
+    const runtime=runtimePromiseRef.current
+    const operation=activeOperationRef.current
+    activeOperationRef.current=null
+    admissionRef.current=null
+    runtimePromiseRef.current=null
+    adapterRef.current=null
+    if(!admission&&!runtime&&!operation)return retirementRef.current
+    const completion=(async()=>{
+      await operation
+      // Runtime creation itself may have failed before an instance existed.
+      const context=await runtime?.catch(()=>undefined)
+      await context?.liteRt.disposeAsync()
+    })()
+    const retirement=admission ? admission.then(
+      lease=>lease.releaseAfter(completion),
+      async()=>{await completion},
+    ) : completion
+    retirementRef.current=retirement
+    return retirement
+  },[])
   const assetEvidenceRef = useRef(new Map<string, SessionAssetProvenance>())
   const graphEvidencePaths = useRef(new Set<string>())
 
@@ -175,9 +214,9 @@ export function useModelRunner(): UseModelRunnerReturn {
   const loadModel = useCallback(async (adapter: ModelAdapter, acc?: Accelerator) => {
     const target = acc ?? accelerator
     const requestId = ++requestIdRef.current
-    loadControllerRef.current?.abort()
+    const previousRetirement = retireRuntime()
+    let finish: (()=>void)|undefined
     const controller = new AbortController()
-    loadControllerRef.current = controller
 
     setOperation('model-load')
     setError(null)
@@ -189,6 +228,14 @@ export function useModelRunner(): UseModelRunnerReturn {
     setDownloadProgress(null)
 
     try {
+      await previousRetirement
+      if (requestId !== requestIdRef.current) return
+      loadControllerRef.current = controller
+      finish=beginOperation()
+      const admission=workspaceAdmission.acquire('LiteRT:'+adapter.modelId,controller.signal)
+      admissionRef.current=admission
+      await admission
+      if(requestId!==requestIdRef.current || controller.signal.aborted)return
       const graphEntries = [
         { name: 'main', modelPath: adapter.metadata.modelPath },
         ...(adapter.graphs ?? []),
@@ -197,11 +244,7 @@ export function useModelRunner(): UseModelRunnerReturn {
       graphEvidencePaths.current = new Set(graphPaths)
       registerModelAssets(adapter.modelId, graphPaths)
       const runtime = await ensureRuntime()
-      const previous = adapterRef.current
-      if (previous) {
-        runtime.liteRt.disposeModel(previous.metadata.modelPath)
-        previous.graphs?.forEach((graph) => runtime.liteRt.disposeModel(graph.modelPath))
-      }
+      if (requestId !== requestIdRef.current || controller.signal.aborted) return
 
       for (const graph of graphEntries) {
         const effectiveTarget = graphAccelerator(adapter, graph.name, target)
@@ -227,17 +270,19 @@ export function useModelRunner(): UseModelRunnerReturn {
       setResolvedAccelerator(null)
       setError(errorMessage(cause))
     } finally {
-      if (requestId === requestIdRef.current) setOperation('idle')
+      finish?.()
+      if (requestId === requestIdRef.current) {
+        if(adapterRef.current!==adapter){
+          try{await retireRuntime()}catch(error){setError(errorMessage(error))}
+        }
+        if(requestId===requestIdRef.current)setOperation('idle')
+      }
     }
-  }, [accelerator, ensureRuntime, refreshRuntimeState])
+  }, [accelerator, ensureRuntime, refreshRuntimeState, retireRuntime, beginOperation])
 
   const unloadModel = useCallback(async () => {
-    requestIdRef.current += 1
-    loadControllerRef.current?.abort()
-    loadControllerRef.current = null
-
-    const adapter = adapterRef.current
-    adapterRef.current = null
+    const requestId=++requestIdRef.current
+    const retirement=retireRuntime()
 
     setOperation('idle')
     setRuntimePathProof(null)
@@ -251,26 +296,23 @@ export function useModelRunner(): UseModelRunnerReturn {
     setError(null)
     setDownloadProgress(null)
 
-    const runtimePromise = runtimePromiseRef.current
-    if (!runtimePromise || !adapter) return
-
     try {
-      const runtime = await runtimePromise
-      runtime.liteRt.disposeModel(adapter.metadata.modelPath)
-      adapter.graphs?.forEach((graph) => runtime.liteRt.disposeModel(graph.modelPath))
-      setTelemetry(runtime.liteRt.getTelemetry())
-    } catch {
-      // The runtime may have failed before a model became disposable.
+      await retirement
+      if(requestId===requestIdRef.current)setTelemetry([])
+    } catch (cause) {
+      if(requestId===requestIdRef.current)setError(errorMessage(cause))
     }
-  }, [])
+  }, [retireRuntime])
 
   const runInference = useCallback(async (values: Record<string, unknown>) => {
+    if(activeOperationRef.current)return
     const adapter = adapterRef.current
     if (!adapter) {
       setError('No model loaded')
       return
     }
 
+    const finish=beginOperation()
     const requestId = requestIdRef.current
     setOperation('inference')
     setRuntimePathProof(null)
@@ -358,17 +400,21 @@ export function useModelRunner(): UseModelRunnerReturn {
     } catch (cause) {
       if (requestId === requestIdRef.current) setError(errorMessage(cause))
     } finally {
+      finish()
       if (requestId === requestIdRef.current) setOperation('idle')
     }
-  }, [accelerator, ensureRuntime, refreshRuntimeState])
+  }, [accelerator, ensureRuntime, refreshRuntimeState, beginOperation])
 
   const preflightModel = useCallback(async () => {
+    if(activeOperationRef.current)return
     const adapter = adapterRef.current
     if (!adapter) {
       setError('No model loaded')
       return
     }
 
+    const finish=beginOperation()
+    const requestId=requestIdRef.current
     setOperation('preflight')
     setError(null)
     try {
@@ -378,22 +424,21 @@ export function useModelRunner(): UseModelRunnerReturn {
         accelerator: effectiveTarget,
         webNNOptions: webNNOptionsFor(effectiveTarget),
       })
+      if(requestId!==requestIdRef.current)return
       setPreflight(result)
       refreshRuntimeState(runtime, adapter, accelerator)
     } catch (cause) {
-      setError(errorMessage(cause))
+      if(requestId===requestIdRef.current)setError(errorMessage(cause))
     } finally {
-      setOperation('idle')
+      finish()
+      if(requestId===requestIdRef.current)setOperation('idle')
     }
-  }, [accelerator, ensureRuntime, refreshRuntimeState])
+  }, [accelerator, ensureRuntime, refreshRuntimeState, beginOperation])
 
   useEffect(() => {
     return () => {
       requestIdRef.current += 1
-      loadControllerRef.current?.abort()
-      const runtime = runtimePromiseRef.current
-      runtimePromiseRef.current = null
-      adapterRef.current = null
+      const retirement=retireRuntime()
       setOperation('idle')
       setRuntimePathProof(null)
       setLoaded(false)
@@ -403,9 +448,9 @@ export function useModelRunner(): UseModelRunnerReturn {
       setOutputTensors(null)
       setError(null)
       setDownloadProgress(null)
-      if (runtime) void runtime.then((context) => context.liteRt.dispose()).catch(() => undefined)
+      void retirement.catch(error=>console.error('LiteRT retirement failed',error))
     }
-  }, [modelBase])
+  }, [modelBase,retireRuntime])
 
   return {
     loadModel,

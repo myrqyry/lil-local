@@ -1,3 +1,4 @@
+import {workspaceAdmission,type WorkspaceLease} from '../workspaceAdmission'
 import {useEffect, useRef, useState} from 'react'
 import {
   createClassicLiteRtLmWorkerClient,
@@ -64,6 +65,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
   const clientRef = useRef<LiteRtLmWorkerClient | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const generationRef = useRef(0)
+  const admissionRef = useRef<{controller:AbortController;lease:Promise<WorkspaceLease>}|null>(null)
   // A native LiteRT-LM Conversation is shared by turns with this ID. Changing
   // it starts a fresh native session on the next prompt; Unload frees the worker.
   const sessionCounterRef = useRef(0)
@@ -75,13 +77,28 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
   const expectedFileName = modelAsset?.path.split('/').pop() ?? ''
   const remoteBytes = modelAsset?.bytes ?? 0
 
+  function retireClient() {
+    const admission=admissionRef.current
+    admissionRef.current=null
+    admission?.controller.abort()
+    const client=clientRef.current
+    clientRef.current=null
+    const completion=client?.disposeAsync() ?? Promise.resolve()
+    // The lease remains held until worker termination, not merely until its
+    // dispose message was posted. Forced termination is not a VRAM fence.
+    if(admission) void admission.lease.then(
+      lease=>lease.releaseAfter(completion),
+      async()=>{await completion},
+    ).catch(reason=>console.error('Gemma worker retirement failed',reason))
+    else void completion.catch(reason=>console.error('Gemma worker retirement failed',reason))
+  }
+
   function unload() {
     generationRef.current++
     sessionCounterRef.current++
     controllerRef.current?.abort()
     controllerRef.current = null
-    clientRef.current?.dispose()
-    clientRef.current = null
+    retireClient()
     setTurns([])
     setActiveQuestion(null)
     setStats(null)
@@ -106,8 +123,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
     return () => {
       generationRef.current++
       controllerRef.current?.abort()
-      clientRef.current?.dispose()
-      clientRef.current = null
+      retireClient()
     }
   }, [])
 
@@ -119,6 +135,11 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
     setOutput('')
     setReasoning('')
     try {
+      const controller=new AbortController()
+      const lease=workspaceAdmission.acquire('Gemma 4',controller.signal)
+      admissionRef.current={controller,lease}
+      await lease
+      if (generation !== generationRef.current) return
       const browser = navigator as Navigator & {gpu?: {requestAdapter(): Promise<unknown>}}
       if (!browser.gpu || !(await browser.gpu.requestAdapter())) {
         throw new Error('WebGPU adapter unavailable. Gemma 4 browser models need WebGPU.')
@@ -146,8 +167,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
       setStage('ready')
     } catch (reason) {
       if (generation !== generationRef.current) return
-      clientRef.current?.dispose()
-      clientRef.current = null
+      retireClient()
       setStage('error')
       setError(reason instanceof Error ? reason.message : String(reason))
     }
