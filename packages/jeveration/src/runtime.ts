@@ -4,6 +4,7 @@ import type * as Ort from 'onnxruntime-web'
 import { Tokenizer } from '@huggingface/tokenizers'
 import { verifiedAsset, JEVERATION_MODEL_REVISION, type JeverationAssets } from './assets'
 import { checkAbort, ExclusiveGeneration } from './lifecycle'
+import { editTexts,conditionRgb,patchifyRgb,sourceIds,sourcePositions,type JeverationEdit } from './conditional'
 import { GraphAssetReader } from './prefetch'
 import { Rng, randomState, gumbel, sampleCodes, N_CODES, CODE_DIM, HIDDEN, CLIP_LEN } from './sampling'
 
@@ -41,10 +42,12 @@ export class JeverationSession {
   private cleanupFailure?: unknown
   constructor(private readonly options: JeverationOptions) {}
 
-  generate(prompt: string, seed=42, options: {signal?:AbortSignal;progress?:(p:JeverationProgress)=>void}={}): Promise<JeverationResult> {
+  generate(prompt: string, seed=42, options: {signal?:AbortSignal;progress?:(p:JeverationProgress)=>void;edit?:JeverationEdit}={}): Promise<JeverationResult> {
     return this.lifecycle.run(async signal=>{
       if(this.cleanupFailure)throw new Error('Previous Jeveration graph release failed; retire runtime')
-      if(typeof prompt!=='string'||!prompt.trim()||prompt.length>8192)throw new Error('Prompt must contain 1–8192 characters')
+      if(typeof prompt!=='string'||(!prompt.trim()&&options.edit?.mode!=='colorize')||prompt.length>8192)throw new Error('Prompt must contain 1–8192 characters')
+      const edit=options.edit, texts=edit?editTexts(edit.mode,prompt):undefined
+      const rgbSource=edit?conditionRgb(edit.rgb,edit.mode):undefined
       const rng=new Rng(seed)
       const started=performance.now()
       const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
@@ -52,7 +55,7 @@ export class JeverationSession {
       checkAbort(signal)
       const ort=this.options.ort??await import('onnxruntime-web/webgpu')
       const bytes=(path:string)=>verifiedAsset(this.options.assets,path,signal)
-      const graphReader=new GraphAssetReader(bytes,this.options.prefetchBackbone===true)
+      const graphReader=new GraphAssetReader(bytes,!edit&&this.options.prefetchBackbone===true)
       try {
         const json=async(path:string)=>JSON.parse(new TextDecoder().decode(await bytes(path)))
         const T=(data:Float32Array,dims:number[])=>new ort.Tensor('float32',data,dims)
@@ -61,11 +64,12 @@ export class JeverationSession {
           let session:Ort.InferenceSession|undefined,outputs:Ort.InferenceSession.ReturnType|undefined
           try {
             checkAbort(signal);options.progress?.({graph:name,phase:'loading'})
-            const {graph,data}=await graphReader.read(name)
+            const inline=name==='conditional/decoder/source_decoder_fp16.onnx'
+            const {graph,data}=inline?{graph:await bytes(name),data:undefined}:await graphReader.read(name)
             checkAbort(signal)
             graphReader.prefetch(name)
             session=await ort.InferenceSession.create(graph,{executionProviders:['webgpu'],graphOptimizationLevel:'all',
-              externalData:[{path:name.split('/').pop()+'_data',data}]})
+              ...(data?{externalData:[{path:name.split('/').pop()+'_data',data}]}:{})})
             checkAbort(signal);options.progress?.({graph:name,phase:'running'})
             outputs=await session.run(inputs)
             checkAbort(signal)
@@ -90,27 +94,31 @@ export class JeverationSession {
         const codebook=floats(await bytes('assets/codebook_std.bin')),mask=floats(await bytes('assets/mask_emb.bin'))
         const qwen=new Tokenizer(await json('tokenizer/qwen/tokenizer.json'),await json('tokenizer/qwen/tokenizer_config.json'))
         const clip=new Tokenizer(await json('tokenizer/clip/tokenizer.json'),await json('tokenizer/clip/tokenizer_config.json'))
-        const ids:number[]=[...tpl.head_ids,...qwen.encode(prompt,{add_special_tokens:false}).ids.slice(0,tpl.max_prompt_tokens),...tpl.tail_ids]
+        const ids:number[]=texts?sourceIds(qwen.encode(texts.instruction,{add_special_tokens:false}).ids):[...tpl.head_ids,...qwen.encode(prompt,{add_special_tokens:false}).ids.slice(0,tpl.max_prompt_tokens),...tpl.tail_ids]
+        const vision=rgbSource?await run('conditional/vision/vision_encoder_q4.onnx',{pixel_values:T(patchifyRgb(rgbSource),[1024,1536]),image_grid_thw:I(BigInt64Array.of(1n,32n,32n),[1,3])},'image_features',256*HIDDEN):undefined
         const {state,t}=randomState(rng,codebook,mask,sampling.mask_prob,sampling.state_noise)
         const noise=gumbel(rng)
         const tail=await run('decision_embed_fp16.onnx',{state:T(state,[1,N_CODES,CODE_DIM]),t:T(t,[1])},'tail',N_CODES*HIDDEN)
         const emb=await run('embed_tokens_q4f16.onnx',{input_ids:I(BigInt64Array.from(ids.map(BigInt)),[1,ids.length])},'inputs_embeds',ids.length*HIDDEN)
-        const length=ids.length+N_CODES
+        const length=ids.length+N_CODES+(vision?256:0)
         let hidden=new Float32Array(length*HIDDEN)
-        hidden.set(emb);hidden.set(tail,ids.length*HIDDEN)
-        const pos=BigInt64Array.from({length:3*length},(_,i)=>BigInt(i%length))
+        if(vision){hidden.set(emb.subarray(0,4*HIDDEN));hidden.set(vision,4*HIDDEN);hidden.set(emb.subarray(4*HIDDEN),260*HIDDEN)}else hidden.set(emb)
+        hidden.set(tail,(length-N_CODES)*HIDDEN)
+        const pos=vision?sourcePositions(length):BigInt64Array.from({length:3*length},(_,i)=>BigInt(i%length))
         for(let i=0;i<8;i++){
-          hidden=await run('backbone_int8/chunk_'+i+'.onnx',{hidden_in:T(hidden,[1,length,HIDDEN]),position_ids:I(pos,[3,1,length])},'hidden_out',(i===7?N_CODES:length)*HIDDEN)
+          hidden=await run((edit?'conditional/backbone/':'')+'backbone_int8/chunk_'+i+'.onnx',{hidden_in:T(hidden,[1,length,HIDDEN]),position_ids:I(pos,[3,1,length])},'hidden_out',(i===7?N_CODES:length)*HIDDEN)
         }
         const logits=await run('head_fp16.onnx',{hidden:T(hidden,[1,N_CODES,HIDDEN]),state:T(state,[1,N_CODES,CODE_DIM]),t:T(t,[1])},'logits',128*8192)
         const codes=sampleCodes(logits,noise)
-        const clipIds=clip.encode(prompt.toLowerCase().trim().replace(/\s+/g,' ')).ids
+        const clipIds=clip.encode((texts?.decoderText??prompt).toLowerCase().trim().replace(/\s+/g,' ')).ids
         const body=clipIds.slice(0,CLIP_LEN)
         if(body.length===CLIP_LEN)body[CLIP_LEN-1]=clipIds[clipIds.length-1]
         const padded=new BigInt64Array(CLIP_LEN);body.forEach((v,i)=>{padded[i]=BigInt(v)})
         // The CLIP output ABI is fixed in the pinned graph.
         const guidance=await run('clip_text_fp16.onnx',{clip_ids:I(padded,[1,CLIP_LEN])},'text_guidance',CLIP_LEN*768)
-        const image=await run('decoder_fp16.onnx',{codes:I(codes,[1,N_CODES]),text_guidance:T(guidance,[1,CLIP_LEN,768])},'image',512*512*3)
+        const source=new Float32Array(rgbSource?.length??0)
+        if(rgbSource)for(let c=0;c<3;c++)for(let i=0;i<512*512;i++)source[c*512*512+i]=rgbSource[3*i+c]/255
+        const image=rgbSource&&texts?await run('conditional/decoder/source_decoder_fp16.onnx',{codes:I(codes,[1,N_CODES]),text_guidance:T(guidance,[1,CLIP_LEN,768]),source:T(source,[1,3,512,512]),task:I(BigInt64Array.of(BigInt(texts.task)),[1])},'image',512*512*3):await run('decoder_fp16.onnx' ,{codes:I(codes,[1,N_CODES]),text_guidance:T(guidance,[1,CLIP_LEN,768])},'image',512*512*3)
         const rgb=new Uint8Array(image.length),hw=512*512
         for(let c=0;c<3;c++)for(let i=0;i<hw;i++)rgb[i*3+c]=Math.round(Math.min(1,Math.max(0,image[c*hw+i]))*255)
         return {rgb,codes,width:512,height:512,seed,elapsedMs:performance.now()-started,modelRevision:JEVERATION_MODEL_REVISION,requestedBackend:'webgpu'}

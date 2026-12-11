@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { selectJeverationFiles, runJeverationJob, type JeverationWorkerPort } from './jeverationLocal'
-import { jeverationAssetManifest } from '@lil-local/jeveration'
+import { selectJeverationFiles, selectConditionalFiles, runJeverationJob, type JeverationWorkerPort } from './jeverationLocal'
+import { jeverationAssetManifest,jeverationConditionalAssetManifest } from '@lil-local/jeveration'
 import { WorkspaceAdmission } from '../workspaceAdmission'
 
 const fixture=()=>jeverationAssetManifest.map(a=>({name:a.path.split('/').pop(),webkitRelativePath:'model/'+a.path,size:a.bytes} as File))
@@ -50,4 +50,14 @@ describe('admitted Jeveration worker',()=>{
   expect(f.terminated()).toBe(true)
   await expect(admission.acquire('next')).rejects.toThrow(/cleanup failed/)
  })
+})
+
+it('selects each conditional root without reading or confusing original weights',()=>{
+ for(const part of ['backbone','vision','decoder'] as const){
+  const prefix='conditional/'+part+'/'
+  const assets=jeverationConditionalAssetManifest.filter(a=>a.path.startsWith(prefix))
+  const files=assets.map(a=>({webkitRelativePath:'root/'+a.path.slice(prefix.length),size:a.bytes} as File))
+  expect(selectConditionalFiles(part,files)).toEqual(assets.map((a,i)=>({path:a.path,file:files[i]})))
+  expect(()=>selectConditionalFiles(part,files.slice(1))).toThrow(/Missing/)
+ }
 })

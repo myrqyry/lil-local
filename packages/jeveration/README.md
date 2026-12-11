@@ -1,10 +1,9 @@
 # @lil-local/jeveration
 
-Opt-in local **text-to-image**, fixed 512 × 512 RGB. Pinned community INT8
-ONNX export, not the official conditional/dense-prediction pipeline. The
-browser WebGPU-requested sequential implementation has generated a real
-image on an RTX 2070 SUPER; it reproduced the reference browser image
-byte-for-byte for the same prompt and seed. Not real-time.
+Opt-in local **text-to-image and image conditioning**, fixed 512 × 512 RGB.
+Pinned community INT8 ONNX export plus separately qualified extended
+backbone, quantized Qwen vision tower and source decoder. Browser WebGPU
+requested, sequential graph sessions; not real-time or dense prediction.
 
 ## Public API
 
@@ -51,12 +50,49 @@ observed. Disposal waits for active work to retire. A graph release error
 poisons the session. Graphs are loaded, executed, read back and released
 one at a time, not retained between generations. The Lil Local playground wraps this API in its own dedicated worker and
 shared workspace admission. Resident-group optimization remains separate work.
-No CPU retry, remote inference, image conditioning, arbitrary sizes,
+No CPU retry, remote inference, arbitrary sizes,
 negative prompt, CFG or diffusion steps.
 
 The seed is an unsigned 32-bit integer. The upstream browser RNG aliases
 0 and 1 and differs from PyTorch's RNG. Model and tokenizer revisions
 are pinned; no cross-platform determinism or general quality claim.
+
+## Conditional generation
+
+Pass an opaque, decoded interleaved RGB8 source and explicit mode to
+the same session API. The caller must make the additional 19 assets in
+`jeverationConditionalAssetManifest` available under their distinct
+`conditional/backbone/`, `conditional/vision/` and
+`conditional/decoder/` logical paths, as well as the original manifest.
+No automatic downloads or native/remote fallback. The asset reader
+verifies the exact pinned sizes and SHA-256 values.
+
+```ts
+const result = await session.generate('A watercolor painting, same composition', 42, {
+  edit: { mode: 'style', rgb: sourceRgb512 },
+  signal: abortController.signal,
+})
+```
+
+Modes: `style` (style instruction), `hed` (prepared white-on-black
+soft-edge map and caption), `depth` (prepared depth map, bright near,
+and caption), `colorize` (photo; automatically converted to grayscale,
+fixed official instruction; pass an empty prompt). There is no
+automatic map estimation, resize, or dense prediction. The 512-token
+extended backbone admits 114 instruction tokens including the task
+prefix, plus the template, 256 visual features and 128 decision tokens.
+Oversized instructions reject instead of silently truncating.
+The 14 conditional graphs use one session at a time; optional T2I
+read-ahead is disabled for edits. The source decoder has inline weights
+and does not need a separate external-data file.
+
+The playground takes three separate conditional folder selections and
+a 512 × 512 opaque PNG/JPEG (up to 16 MiB); browser image decoding
+happens inside the admitted worker. Results are retained on cancel/error.
+Conditional folders are explicit local assets, not automatically
+acquired from an external service. See the
+[conditional verification record](../../docs/verification/2026-12-11-jeveration-conditional.md)
+for artifact derivation, provenance and tested scope.
 
 ## Attribution and evidence
 

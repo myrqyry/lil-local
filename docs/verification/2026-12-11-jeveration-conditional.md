@@ -404,3 +404,75 @@ text and cancellation; qualify actual depth/edge/colorize inputs and
 then expose in Sight/lil-local. No silent fallback to plain decoder.
 
 Final compiled probe reproduced the cabin image exactly. Full pnpm verify passed (38.73 s, exit 0); existing Vite chunk-size and dynamic-import warnings remain.
+
+## Browser conditional package and playground — 2026-12-11
+
+Reuse the native-qualified 19 conditional ONNX assets without additional
+downloads. The separate conditional manifest pins exact sizes and SHA-256
+for all 16 extended backbone files, two Q4 vision files and the inline
+FP16 source decoder. Namespaced logical paths preserve the original 35
+asset IDs. In edit mode the runtime uses official separate generator and
+decoder text, typed mode, 114-token instruction limit, 256 spatial visual
+tokens, and actual seeded decision states. Colorization uses the same
+deterministic grayscale conversion for both input branches; edge and
+depth require prepared maps. Sequential 14-session lifecycle, no GPU
+residency or T2I host read-ahead for edits. No cloud fallback.
+
+Four focused conditional contract tests cover task wording, grayscale,
+patch ordering and sequence/position budget. Local directory tests cover
+each conditional root. The production playground has explicit base model
+directory plus three conditional folders, a mode-aware prompt and opaque
+512x512 PNG/JPEG file picker (up to 16 MiB). Decode occurs inside the
+existing admitted worker, and cancellation/retirement retain last-good
+output. No persistent folder handles or implicit image resizing.
+
+Real standalone Chromium package acceptance:
+- RTX 2070 SUPER, NVIDIA Turing WebGPU adapter, ORT Web 1.31.1.
+- Same cabin source and anime caption as native seed-42 test.
+- 14 graph sessions released; 31.9074s including graph loads and hashes.
+- Output visually inspected, recognizable anime cabin. Compared to
+  native CUDA result: 8 of 128 codes differ, mean RGB absolute difference
+  4.1496/255. Not cross-backend numerical parity.
+- No external requests or uncaught page errors. Existing ORT graph
+  constant-folding/provider placement warnings and Q4 vision duplicate
+  initializer warnings remain. Not proof of all-GPU operator execution.
+- Full pnpm verify passed (37.43s); existing Vite chunk and dynamic-import
+  warnings remain.
+
+Reproduce using the existing local assets (no downloads):
+    JEVERATION_PACKAGE=1 JEVERATION_EDIT_MODE=style \
+      JEVERATION_CONDITIONAL_ROOT="$CACHE/style-transfer-v1" \
+      JEVERATION_SOURCE_RGB="$CACHE/source-decoder.F6YVJF/cabin.rgb" \
+      node scripts/jeveration-image-browser-smoke.mjs "$MODEL" "$OUT/anime.png" \
+      'Convert this image into a clean modern anime illustration, keep the same composition.'
+
+Production test (after pnpm verify/build):
+    JEVERATION_EDIT_CACHE="$CACHE" JEVERATION_EDIT_OUTPUT="$OUT" \
+      node scripts/jeveration-playground-browser-smoke.mjs "$MODEL" "$CACHE/first-image-42.png"
+
+The test uses explicit folder picks on the three physical directories;
+no reliance on browser traversal of symlink folders. Receipts and images:
+ /media/myrqyry/Windows/meristem-cache/jeveration/browser-edit.qhjpCd
+
+Production Chromium acceptance passed (135.59 s total, exit 0):
+- Real base folder selection, cancellation during backbone stage,
+  worker retirement, regenerated original T2I canvas and saved PNG
+  SHA-256 exactly match prior reference.
+- Three real conditional folder selections, actual PNG source decoding
+  in dedicated worker, mode selection, hidden colorize prompt.
+- Cancelled style job retains previous T2I image; retry renders identical
+  PNG to standalone WebGPU package style result.
+- All four conditional modes completed 14 graphs and published valid
+  opaque RGB images. All four visually inspected.
+- Seven actual workers (two cancelled, five successful), no external
+  requests, no uncaught page errors. Browser closed after acceptance.
+- No claims of quantitative conditioning quality or cross-backend parity.
+
+| Mode | Browser PNG SHA-256 | Mean absolute RGB difference vs CUDA (0–255) |
+| --- | --- | ---: |
+| style | 3d0eb5de5c3c60d5adda8811f00af391eb582265a4d58240c86a18f2c76818a3 | 4.1496 |
+| hed | 1ca2212fdf0f53b7707b330fd0a8e0babf07e8e959d998f84d3bcc2fd78d1727 | 3.7849 |
+| depth | e24ba4704685acaa0a6cbbcfc43c986f32d6921cfbac4e3b8b21d575949639eb | 2.8212 |
+| colorize | cef7b30fe16fa7c96495408230a4655feefc16bab74e2180753ee4d40626dd0c | 1.7566 |
+
+Original native OBS path unchanged. Existing local playground dev server is active (HTTP 200 on 127.0.0.1:5176); login configuration unchanged; no publication or downstream repin. Remaining work: dense prediction export, automatic structure-map estimation, memory/latency optimization, portable asset acquisition.

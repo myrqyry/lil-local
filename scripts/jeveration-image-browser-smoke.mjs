@@ -22,6 +22,21 @@ for (const a of manifest.assets) {
   for await(const bytes of createReadStream(path)) hash.update(bytes)
   assert.equal(hash.digest('hex'),a.sha256??a.gitBlobSha1,'Digest mismatch: '+a.path)
 }
+const editMode=process.env.JEVERATION_EDIT_MODE
+const conditionalRoot=process.env.JEVERATION_CONDITIONAL_ROOT
+const sourceRgb=process.env.JEVERATION_SOURCE_RGB
+const conditionalManifest=JSON.parse(readFileSync(resolve(root,'packages/jeveration/src/conditional-assets.json'),'utf8'))
+assert(!editMode||(process.env.JEVERATION_PACKAGE==='1'&&conditionalRoot&&sourceRgb),'Conditional test requires package mode, conditional root and RGB fixture')
+if(editMode){
+ assert(['hed','depth','colorize','style'].includes(editMode))
+ assert.equal(statSync(sourceRgb).size,512*512*3)
+ for(const a of conditionalManifest){
+  const path=resolve(conditionalRoot,a.path.slice('conditional/'.length)),hash=createHash('sha256')
+  assert.equal(statSync(path).size,a.bytes)
+  for await(const bytes of createReadStream(path))hash.update(bytes)
+  assert.equal(hash.digest('hex'),a.sha256,a.path)
+ }
+}
 const source=readFileSync(resolve(directory,'jeveration.js'))
 assert.equal(createHash('sha1').update('blob '+source.length+'\0').update(source).digest('hex'),'e841e23f57f1631f6da5c96c3ef82a701110d0a3')
 const ortRoot=resolve(root,'packages/decision-onnx/node_modules/onnxruntime-web')
@@ -71,13 +86,16 @@ if(packageMode){
     .replaceAll('"onnxruntime-web/webgpu"','"/ort/ort.webgpu.bundle.min.mjs"')
 }
 const assets=new Set(manifest.assets.map(a=>a.path))
+const editAssets=new Set(editMode?conditionalManifest.map(a=>a.path):[])
 const dist=resolve(ortRoot,'dist')
 const server=createServer((req,res)=>{
   const pathname=new URL(req.url,'http://127.0.0.1').pathname
   if(pathname==='/'){res.end('<!doctype html><title>Jeveration local image qualification</title>');return}
   if(pathname==='/pipeline.mjs'){res.writeHead(200,{'content-type':'text/javascript'}).end(code);return}
   const asset=pathname.slice('/model/'.length),runtime=pathname.slice('/ort/'.length)
-  const path=pathname==='/tokenizers.mjs'?resolve(tokenizerRoot,'dist/tokenizers.mjs')
+  const path=editMode&&pathname==='/source.rgb'?sourceRgb
+    :editAssets.has(asset)&&pathname.startsWith('/model/')?resolve(conditionalRoot,asset.slice('conditional/'.length))
+    :pathname==='/tokenizers.mjs'?resolve(tokenizerRoot,'dist/tokenizers.mjs')
     :pathname.startsWith('/model/')&&assets.has(asset)?resolve(directory,asset)
     :pathname.startsWith('/ort/')&&runtime===basename(runtime)&&/^(ort[.-])[a-zA-Z0-9_.-]+\.(mjs|wasm)$/.test(runtime)?resolve(dist,runtime):null
   if(!path||!existsSync(path)){res.writeHead(404).end();return}
@@ -94,7 +112,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message))
  page.on('console',m=>console.log(m.type(),m.text().slice(0,1000)))
  await page.goto(base)
- const result=await page.evaluate(async ({prompt,packageMode,prefetchBackbone})=>{
+ const result=await page.evaluate(async ({prompt,packageMode,prefetchBackbone,editMode})=>{
    const a=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
    if(!a||a.info.isFallbackAdapter||!a.info.vendor||!a.features.has('shader-f16'))throw Error('Hardware WebGPU shader-f16 required')
    const ort=await import('/ort/ort.webgpu.bundle.min.mjs')
@@ -107,7 +125,8 @@ try{
    if(packageMode){
      const session=new pipeline.JeverationSession({assets:bytes,ort,prefetchBackbone})
      try {
-       out=await session.generate(prompt,42,{progress:e=>{if(e.phase==='released')graphs.push(e);console.log(JSON.stringify(e))}})
+       const edit=editMode?{mode:editMode,rgb:new Uint8Array(await (await fetch('/source.rgb')).arrayBuffer())}:undefined
+       out=await session.generate(prompt,42,{edit,progress:e=>{if(e.phase==='released')graphs.push(e);console.log(JSON.stringify(e))}})
        out.timings={total:out.elapsedMs}
      } finally {await session.dispose()}
    }else{
@@ -123,10 +142,10 @@ try{
    for(let i=0;i<512*512;i++){img.data.set(out.rgb.subarray(i*3,i*3+3),i*4);img.data[i*4+3]=255}
    ctx.putImageData(img,0,0)
    return {png:canvas.toDataURL('image/png').split(',')[1],min,max,unique:counts.size,codes:Array.from(out.codes,Number),timings:out.timings,graphs,adapter:a.info.vendor+' '+a.info.architecture}
- },{prompt,packageMode,prefetchBackbone})
+ },{prompt,packageMode,prefetchBackbone,editMode})
  assert.deepEqual(errors,[]);assert.deepEqual(external,[])
  const {png,...receipt}=result
- assert.equal(receipt.graphs.length,13)
+ assert.equal(receipt.graphs.length,editMode?14:13)
  writeFileSync(output,Buffer.from(png,'base64'),{flag:'wx'})
- console.log('RESULT',JSON.stringify({...receipt,prompt,seed:42,prefetchBackbone,external,errors,output}))
+ console.log('RESULT',JSON.stringify({...receipt,prompt,editMode,seed:42,prefetchBackbone,external,errors,output}))
 }finally{await browser?.close();server.close()}

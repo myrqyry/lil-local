@@ -1,27 +1,36 @@
-import {jeverationAssetManifest,type JeverationResult,type JeverationProgress} from '@lil-local/jeveration'
+import {jeverationAssetManifest,jeverationConditionalAssetManifest,type JeverationEditMode,type JeverationResult,type JeverationProgress} from '@lil-local/jeveration'
 import {workspaceAdmission,type WorkspaceAdmission} from '../workspaceAdmission'
 export type LocalJeverationFile={path:string;file:File}
 export type JeverationWorkerPort=Pick<Worker,'onmessage'|'onerror'|'onmessageerror'|'postMessage'|'terminate'>
 export type JeverationWorkerMessage={kind:'progress';progress:JeverationProgress}|{kind:'done';outcome:'success';result:JeverationResult}|{kind:'done';outcome:'cancelled'}|{kind:'done';outcome:'error'|'cleanup-error';message:string}
-export function selectJeverationFiles(files:Iterable<File>):LocalJeverationFile[]{
- const expected=new Map(jeverationAssetManifest.map(a=>[a.path,a]))
+type AssetSpec={path:string;bytes:number}
+function selectFiles(files:Iterable<File>,manifest:readonly AssetSpec[],prefix=''):LocalJeverationFile[]{
+ const expected=new Map(manifest.map(a=>[a.path,a]))
  const found=new Map<string,File>()
  for(const f of files){
-  const path=f.webkitRelativePath.split('/').slice(1).join('/')
+  const path=prefix+f.webkitRelativePath.split('/').slice(1).join('/')
   const asset=expected.get(path)
   if(!asset)continue
   if(found.has(path))throw Error('Duplicate model asset: '+path)
   if(f.size!==asset.bytes)throw Error('Size mismatch: '+path)
   found.set(path,f)
  }
- return jeverationAssetManifest.map(a=>{
+ return manifest.map(a=>{
   const file=found.get(a.path)
   if(!file)throw Error('Missing model asset: '+a.path)
   return {path:a.path,file}
  })
 }
+export function selectJeverationFiles(files:Iterable<File>):LocalJeverationFile[]{
+ return selectFiles(files,jeverationAssetManifest)
+}
+export type ConditionalPart='backbone'|'vision'|'decoder'
+export function selectConditionalFiles(part:ConditionalPart,files:Iterable<File>):LocalJeverationFile[]{
+ const prefix='conditional/'+part+'/'
+ return selectFiles(files,jeverationConditionalAssetManifest.filter(a=>a.path.startsWith(prefix)),prefix)
+}
 export async function runJeverationJob(options:{
- files:LocalJeverationFile[];prompt:string;seed:number;wasmBase:string;signal?:AbortSignal;
+ files:LocalJeverationFile[];prompt:string;seed:number;wasmBase:string;signal?:AbortSignal;edit?:{mode:JeverationEditMode;image:File};
  progress?:(p:JeverationProgress)=>void;admission?:WorkspaceAdmission;createWorker?:()=>JeverationWorkerPort
 }):Promise<JeverationResult>{
  const {signal}=options
@@ -54,7 +63,7 @@ export async function runJeverationJob(options:{
    w.onmessageerror=()=>fail(Error('Jeveration worker message failed'))
    signal?.addEventListener('abort',abort,{once:true})
    try{
-    w.postMessage({kind:'generate',files:options.files,prompt:options.prompt,seed:options.seed,wasmBase:options.wasmBase})
+    w.postMessage({kind:'generate',files:options.files,prompt:options.prompt,seed:options.seed,wasmBase:options.wasmBase,edit:options.edit})
     if(signal?.aborted)abort()
    }catch(e){fail(Error(String(e)))}
   })
