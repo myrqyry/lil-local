@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Experimental fixed 512-token backbone derivation, not a production model."""
+"""Experimental 512-token image or 1024-token dense backbone derivation."""
 import argparse
 import copy
 import hashlib
@@ -22,10 +22,11 @@ def verify(path, asset):
     with path.open("rb") as f:
         require(hashlib.file_digest(f, "sha256").hexdigest() == asset["sha256"], f"digest: {path}")
 
-def extend(model):
-    """Preserve original blocks 0..3; clone the recurrent block 3 three
-    times, then relocate terminal block 4 to block 7. Pad to eight blocks.
-    Pinned exporter layout only, fail on unexpected structure."""
+def extend(model, blocks=8):
+    """Preserve blocks 0..3, clone recurrent block 3 with chained state,
+    and relocate terminal block 4 to the new final index.
+    Pinned exporter layout only; fail on unexpected structure."""
+    require(6 <= blocks <= 16, "unsupported recurrence count")
     prefixes = sorted({n.name.split("/linear_attn/")[0] + "/linear_attn/"
                        for n in model.graph.node if "/linear_attn/" in n.name})
     require(len(prefixes) == 3, "expected three linear attention layers")
@@ -51,7 +52,7 @@ def extend(model):
         extra = []
         previous = next_state
         added_outputs = []
-        for block in range(4,7):
+        for block in range(4,blocks-1):
             stem = prefix + "extend_" + str(block) + "/"
             idx = stem + "index"
             extra.append(helper.make_node("Constant", [], [idx], name=idx,
@@ -79,7 +80,7 @@ def extend(model):
         require(len(terminal) == 18, "unexpected terminal recurrence")
         idx = prefix+"extend_terminal_index"
         extra.append(helper.make_node("Constant", [], [idx], name=idx,
-                     value=numpy_helper.from_array(np.array(7, dtype=np.int64))))
+                     value=numpy_helper.from_array(np.array(blocks-1, dtype=np.int64))))
         for n in terminal:
             for j, inp in enumerate(n.input):
                 if inp == next_state:
@@ -95,8 +96,8 @@ def extend(model):
         for name in ("Concat_21","Concat_22","Concat_23","Concat_24","Concat_25"):
             n = producers[get(name).input[2]]
             require(n.name.startswith(prefix) and numpy_helper.to_array(n.attribute[0].t).tolist()==[5], "unexpected block shape")
-            n.attribute[0].t.CopyFrom(numpy_helper.from_array(np.array([8],dtype=np.int64)))
-        for n, old, new in [(get("Constant_42"),320,512),(producers[get("Concat_29").input[2]],320,512)]:
+            n.attribute[0].t.CopyFrom(numpy_helper.from_array(np.array([blocks],dtype=np.int64)))
+        for n, old, new in [(get("Constant_42"),320,blocks*64),(producers[get("Concat_29").input[2]],320,blocks*64)]:
             a=numpy_helper.to_array(n.attribute[0].t)
             require(n.name.startswith(prefix) and a.size==1 and a.item()==old, "unexpected padded length")
             n.attribute[0].t.CopyFrom(numpy_helper.from_array(np.full(a.shape,new,dtype=a.dtype)))
@@ -104,10 +105,23 @@ def extend(model):
         model.graph.node.extend(nodes[:end]+extra+nodes[end:])
     return model
 
+def set_decision_count(model, count, final):
+    require(count in (128,432),"unsupported decision count")
+    nodes={n.name:n for n in model.graph.node}
+    def replace(name, old, new, consumer, index):
+        n=nodes.get(name);c=nodes.get(consumer)
+        require(n is not None and c is not None and n.op_type=="Constant" and c.input[index]==n.output[0],"unexpected decision ABI")
+        a=numpy_helper.to_array(n.attribute[0].t)
+        require(a.size==1 and a.item()==old,"unexpected decision constant")
+        n.attribute[0].t.CopyFrom(numpy_helper.from_array(np.full(a.shape,new,dtype=a.dtype)))
+    replace("/Constant_4",128,count,"/Sub",1)
+    if final:replace("/Constant_15",-128,-count,"/Slice",1)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("source", type=pathlib.Path)
     p.add_argument("destination", type=pathlib.Path)
+    p.add_argument("--dense",action="store_true",help="1024-token recurrence, 432-query mask and tail")
     args=p.parse_args()
     source=args.source.resolve()
     dest=args.destination.resolve()
@@ -124,7 +138,8 @@ def main():
             verify(source/name,specs[name])
         model=onnx.load(str(source/rel),load_external_data=False)
         before=[t.SerializeToString() for t in model.graph.initializer]
-        extend(model)
+        extend(model,16 if args.dense else 8)
+        if args.dense:set_decision_count(model,432,i==7)
         require(before==[t.SerializeToString() for t in model.graph.initializer],"weights changed")
         # ORT rejects external data resolving outside the graph directory.
         shutil.copyfile(source/data,dest/data)
@@ -133,7 +148,7 @@ def main():
         onnx.checker.check_model(str(dest/rel))
         result.append({"path":rel,"sha256":hashlib.sha256((dest/rel).read_bytes()).hexdigest(),"external_sha256":specs[data]["sha256"]})
         print("extended",rel,flush=True)
-    (dest/"derivation.json").write_text(json.dumps({"base_revision":manifest["revision"],"max_tokens":512,"graphs":result},indent=2)+"\n")
+    (dest/"derivation.json").write_text(json.dumps({"base_revision":manifest["revision"],"max_tokens":1024 if args.dense else 512,**({"decision_tokens":432} if args.dense else {}),"graphs":result},indent=2)+"\n")
 
 if __name__=="__main__":
     main()

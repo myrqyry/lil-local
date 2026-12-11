@@ -476,3 +476,88 @@ Production Chromium acceptance passed (135.59 s total, exit 0):
 | colorize | cef7b30fe16fa7c96495408230a4655feefc16bab74e2180753ee4d40626dd0c | 1.7566 |
 
 Original native OBS path unchanged. Existing local playground dev server is active (HTTP 200 on 127.0.0.1:5176); login configuration unchanged; no publication or downstream repin. Remaining work: dense prediction export, automatic structure-map estimation, memory/latency optimization, portable asset acquisition.
+
+
+## Dense prediction backbone qualification — 2026-12-11
+
+Official pinned dense.py, model.py, backbone.py, prompts.py, config.py and
+pipeline.py specify 576x768 bilinear resized RGB input, 18x24=432
+visual cells, 432 learned spatial queries (dense_queries plus
+dense_q_vis projection), and three task heads: NYU13 segmentation,
+log-depth in meters, surface normals. Each query predicts a 16x16
+window; tent-weighted overlap-add produces 144x192 raw maps. Resize
+raw maps to the original image dimensions before converting predictions.
+
+Extended existing derivation script with --dense: 16 recurrent
+64-token blocks, replace full attention mask decision-count constant
+128 with 432 in all eight chunks, final normalized hidden slice
+-128 with -432 in last chunk. Original graph and external weight
+SHA-256 checked, initializer bytes unchanged, new hashes recorded in
+derivation.json, ONNX checker passed. Default 512-token derivation
+serialized graph hashes still exactly match all eight earlier outputs.
+Evaluated actual exported mask predicates using ONNX ReferenceEvaluator:
+at L916 all eight equal causal prefix plus bidirectional final
+432-query block. No changes to existing model assets or installed runtime.
+
+Actual native ORT CUDA ABI test uses real vision features from pinned
+room_1.png (Git blob 67c68e7e38ecc78ce1b26139b4ac906a831cfc4e)
+and prior cabin PNG. Torch official bilinear resize/round and existing
+patchify produce [1728,1536] FP32 patches; grid [1,36,48] produces
+432x2560 vision features with the existing Q4 encoder. Real pinned
+tokenizer/source chat template yields 52/28/26 text IDs for segmentation,
+depth and normals respectively, total sequence 916/892/890. Spatial
+query rotary positions share the next temporal index after text and
+reuse each visual cell's row/column coordinates. Standalone
+jeveration-dense-backbone-probe.cpp uses the actual vision embeddings
+as **surrogate queries**, NOT the learned projection or learned query
+weights; it must not be treated as a real dense prediction implementation.
+
+| Native ABI fixture | Sequence | All ten graph loads/runs |
+| --- | ---: | ---: |
+| Indoor room + segmentation instruction | 916 | 7793.99 ms |
+| Exact repeat | 916 | 8177.03 ms |
+| Cabin + depth instruction | 892 | 7906.15 ms |
+| Room + synthetic text padding to capacity | 1024 | 7912.96 ms |
+
+All four runs finite, final 432x2560 FP32 vectors; actual CUDA node
+events in each of ten graphs per run. Repeat raw buffers byte-identical;
+different image AND instruction max absolute query delta 18.4162
+(not an isolated sensitivity test). Position contract passed. No
+official numerical reference for the quantized backbone at this length.
+The fixed 1024-token capacity is tested; no claim beyond it.
+
+Standalone numpy dense-readout script implements tent-weighted window
+assembly, argmax labels, exp(clamp(log-depth,-5,5)), and normalized
+surface vectors. Three focused tests pass including actual Torch F.fold
+comparison for all 1/3/13 channel shapes, prediction transforms and
+invalid input rejection. These are mathematical fixtures, not
+learned-head predictions. Two additional derivation contract tests pass.
+Raw-map resize is still caller responsibility. No production exposure.
+
+Official checkpoint linlinlinlinsdada/Jeveration revision
+48c66dceebe76fbfa588072547d5360f8029ee29, jeveration.pt,
+4,007,527,327 bytes SHA-256
+93ed4b40ac245922bb59159e8643f5444f8b028473e671227ded848eba27b694.
+Transfer intentionally terminated after ~3m due to slow throughput;
+766,836,736-byte unverified partial retained on secondary drive.
+No process left downloading. Resume with the pinned URL and curl
+-C - only if the server honors ranges; verify total size and full
+publisher SHA-256 before renaming/loading. Do not load partial checkpoint.
+Next load verified checkpoint with torch.load(weights_only=True,
+mmap=True), extract exact ema dense_queries, dense_q_vis and dense_heads
+keys, export FP32 graphs, compare Torch and native CUDA readouts, then
+qualify actual room predictions. The original image-generation weights
+and production package/runtime are unchanged. Full pnpm verify not rerun
+for standalone qualification scripts (previous pass green).
+
+Local artifacts:
+ /media/myrqyry/Windows/meristem-cache/jeveration/dense-probe.4TDbtF
+Includes derived backbone, partial checkpoint, verified input image,
+real patches and token IDs, ABI output buffers and CUDA profiles.
+Reproduce graph derivation:
+    python3 scripts/jeveration-extend-backbone.py "$MODEL" "$NEW_DENSE_BACKBONE" --dense
+    python3 scripts/test-jeveration-dense-backbone.py
+    "$TORCH_PYTHON" scripts/test-jeveration-dense-readout.py
+Compile dense-backbone-probe.cpp with same native ORT headers/library
+and rpath as prior native smoke; run with arguments
+MODEL DENSE_BACKBONE VISION_ROOT PATCHES IDS NEW_OUTPUT_DIR.
