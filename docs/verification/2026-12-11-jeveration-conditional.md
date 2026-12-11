@@ -176,3 +176,62 @@ official PyTorch conditional numerical reference tested. Those gates
 remain before any I2I claim or plugin change. Native CUDA probes and
 full T2I parity passed; full pnpm verify not rerun for isolated
 experimental scripts.
+
+## Native vision encoder — 2026-12-11
+
+Reused the public Qwen3.5-4B vision tower export, rather than acquiring
+the complete base VLM. Candidate onnx-community/Qwen3.5-4B-ONNX,
+revision 23ac3352f288351eddcdf141b32f4f66587f7e2d (Apache-2.0 base model).
+Only two files acquired:
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| vision_encoder_q4.onnx | 338759 | 13ddfd508890feee874b9ff6276913e9ae7894db7b70602917a6528dffa130b9 |
+| vision_encoder_q4.onnx_data | 219297792 | 5215b7b0c097d5b070bd18a5a4a60c160a2d5e1ca4eefb7d25eb669ca01f2792 |
+
+Both match publisher hashes. FP32 pixel_values [1024,1536], int64
+image_grid_thw [1,3]=[1,32,32], FP32 image_features [256,2560].
+This is the base Qwen vision encoder (quantized MatMulNBits Q4);
+Jeveration's official frozen vision tower accepts the same patchification.
+No independent PyTorch numerical parity or FP16-vs-Q4 quality comparison
+has been performed.
+
+scripts/jeveration-vision-input.py implements the official prompts.patchify
+layout for RGB uint8, exact resolution (no hidden resize), [-1,1]
+normalization and duplicated temporal frames. Three focused unittest cases
+passed for individual patch/channel/frame order, invalid shapes/dtypes
+and 512x512 dimensions. Initial missing implementation red observed.
+
+scripts/jeveration-vision-probe.cpp uses installed ORT 1.30 CUDA,
+one session, cabin/octopus/cabin sequence. Actual original cabin PNG and
+native changed octopus PNG both produce finite nondegenerate features.
+Session load 328.697 ms; first 284.2 ms, second 157.937 ms, repeat 160.875
+ms. Repeated cabin features byte-identical. Different-image max absolute
+feature delta 9.33561, mean 0.139304. Profiling records 2493 CUDA and
+9 CPU node events across three runs. Not a fully GPU-only claim.
+
+Extended existing prefix probe to accept two actual feature tensors.
+At sequence 404 (256 visual tokens, synthetic surrounding text and
+decision embeddings), all eight derived graphs completed on CUDA in
+6285.3 ms (three lanes and profiling). Changing only the actual image
+features yields final hidden maximum delta 10.8372; changing only the
+rotary positions yields 7.43091. Derived graph and external weight
+hashes rechecked. This qualifies the actual image-to-backbone boundary,
+not a full conditional request: actual chat template/token embeddings,
+decision-state preprocessing, source-conditioned decoder and end-to-end
+image editing remain unverified. Dense prediction remains separate.
+
+Artifacts on secondary drive:
+ /media/myrqyry/Windows/meristem-cache/jeveration/vision-probe.A6qY1H
+The pinned two vision files, actual feature tensors, patch input fixtures,
+and profiling receipts retained. Reproduce from repo root:
+
+    python3 scripts/test-jeveration-vision-input.py
+    python3 scripts/jeveration-vision-input.py IMAGE_512.png NEW_PATCHES.bin
+    c++ -O2 -std=c++17 -I"$ORT_INCLUDE" scripts/jeveration-vision-probe.cpp "$ORT_LIBRARY" -Wl,-rpath,"$(dirname "$ORT_LIBRARY")" -o "$WORK/vision-probe"
+    "$WORK/vision-probe" MODEL.onnx PATCHES_A.bin PATCHES_B.bin NEW_FEATURE_DIR
+
+Compile prefix probe as above, then pass CANDIDATE NEW_PROFILE_DIR
+FEATURE_DIR/image_0.bin FEATURE_DIR/image_1.bin. Actual CUDA profiles
+must be inspected to qualify a run. No runtime/catalog/plugin changes,
+no push. Full pnpm verify not rerun for isolated qualification scripts.

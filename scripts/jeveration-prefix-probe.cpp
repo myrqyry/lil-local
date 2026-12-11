@@ -53,7 +53,7 @@ int main(int argc,char** argv){
     try{
         test_positions();
         if(argc==1){std::cout<<"Position contract passed\n";return 0;}
-        require(argc==3,"Usage: prefix-probe MODEL_DIR NEW_PROFILE_DIR");
+        require(argc==3||argc==5,"Usage: prefix-probe MODEL_DIR NEW_PROFILE_DIR [VISION_A VISION_B]");
         fs::path model=argv[1],out=argv[2];require(fs::create_directory(out),"New profile directory required");
         Ort::Env env(ORT_LOGGING_LEVEL_WARNING,"jev-prefix-abi");
         auto memory=Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,OrtMemTypeDefault);
@@ -64,6 +64,17 @@ int main(int argc,char** argv){
         }
         // Change only the synthetic vision cells in one lane.
         for(int64_t i=head*H;i<(head+image_tokens)*H;i++)hidden[1][i]+=float(.1*std::cos(i*.002));
+        // Optional real encoder features replace only the visual span.
+        // Text and decision states remain synthetic in this ABI probe.
+        if(argc==5){
+            for(size_t lane=0;lane<hidden.size();lane++){
+                std::ifstream f(argv[lane==1?4:3],std::ios::binary);
+                auto* dst=hidden[lane].data()+head*H;
+                require(bool(f.read(reinterpret_cast<char*>(dst),image_tokens*H*sizeof(float))),"Missing/truncated vision features");
+                require(f.peek()==std::char_traits<char>::eof(),"Trailing vision features");
+                require(std::all_of(dst,dst+image_tokens*H,[](float x){return std::isfinite(x);}),"Nonfinite vision features");
+            }
+        }
         auto spatial=positions(true),flat=positions(false);
         auto start=std::chrono::steady_clock::now();
         for(int chunk=0;chunk<8;chunk++){
