@@ -56,22 +56,45 @@ struct Engine{
  }
 };
 int main(int argc,char** argv){
- if(argc!=4&&argc!=5){std::cerr<<"usage: native-smoke MODEL_DIR INPUT_BIN OUTPUT_DIR [EXPERIMENTAL_BACKBONE_DIR]\n";return 2;}
+ if(argc!=4&&argc!=5&&argc!=6){std::cerr<<"usage: native-smoke MODEL_DIR INPUT_BIN OUTPUT_DIR [EXPERIMENTAL_BACKBONE_DIR [VISION_FEATURES_BIN]]\n";return 2;}
  try{
-  const fs::path work=argv[3];if(!fs::is_directory(work)||fs::exists(work/"rgb.bin")||fs::exists(work/"codes.bin"))throw std::runtime_error("Output directory must exist without result files");
+  const fs::path work=argv[3];if(!fs::is_directory(work)||fs::exists(work/"rgb.bin")||fs::exists(work/"codes.bin")||fs::exists(work/"logits.bin"))throw std::runtime_error("Output directory must exist without result files");
   std::ifstream file(argv[2],std::ios::binary);
   const auto L=read<uint32_t>(file,1)[0];if(L<1||L>512)throw std::runtime_error("Invalid token length");
   auto ids=read<int64_t>(file,L);auto state=read<float>(file,N*D);auto t=read<float>(file,1);auto noise=read<float>(file,N*K);auto clip=read<int64_t>(file,C);
   if(file.peek()!=std::char_traits<char>::eof())throw std::runtime_error("Unexpected trailing input");
   if(!std::all_of(noise.begin(),noise.end(),[](float x){return std::isfinite(x);}))throw std::runtime_error("Nonfinite noise");
-  Engine e{{ORT_LOGGING_LEVEL_WARNING,"jeveration-native"},argv[1],work,argc==5?fs::path(argv[4]):fs::path{}};
+  const bool conditional=argc==6;
+  if(!conditional&&L>=4&&ids[0]==248045&&ids[1]==846&&ids[2]==198&&ids[3]==248053)
+   throw std::runtime_error("Source prompt requires vision features and an extended backbone");
+
+  constexpr int64_t V=256,head=4,grid=16;
+  std::vector<float> vision;
+  if(conditional){
+   const std::vector<int64_t> prefix{248045,846,198,248053,248054};
+   const std::vector<int64_t> suffix{248046,198,248045,74455,198,248068,271,248069,271};
+   if(L<15||L+V+N>512||!std::equal(prefix.begin(),prefix.end(),ids.begin())||!std::equal(suffix.rbegin(),suffix.rend(),ids.rbegin()))
+    throw std::runtime_error("Invalid image-conditioned template or length");
+   std::ifstream vf(argv[5],std::ios::binary);vision=read<float>(vf,V*H);
+   if(vf.peek()!=std::char_traits<char>::eof()||!std::all_of(vision.begin(),vision.end(),[](float x){return std::isfinite(x);}))
+    throw std::runtime_error("Invalid vision feature buffer");
+  }
+  Engine e{{ORT_LOGGING_LEVEL_WARNING,"jeveration-native"},argv[1],work,argc>=5?fs::path(argv[4]):fs::path{}};
   std::cout<<"ORT "<<Ort::GetVersionString()<<std::endl;
   auto start=Clock::now();
   auto tail=e.run("decision_embed_fp16.onnx",{"state","t"},inputs(tensor(state,{1,N,D}),tensor(t,{1})),"tail",N*H);
   auto hidden=e.run("embed_tokens_q4f16.onnx",{"input_ids"},inputs(tensor(ids,{1,L})),"inputs_embeds",L*H);
+  if(conditional)hidden.insert(hidden.begin()+head*H,vision.begin(),vision.end());
   hidden.insert(hidden.end(),tail.begin(),tail.end());
-  const int64_t length=L+N;std::vector<int64_t> pos(3*length);
-  for(int64_t i=0;i<3*length;i++)pos[i]=i%length;
+  const int64_t length=L+N+(conditional?V:0);std::vector<int64_t> pos(3*length);
+  for(int axis=0;axis<3;axis++)for(int64_t i=0;i<length;i++){
+   int64_t value=i;
+   if(conditional&&i>=head){
+    if(i<head+V){auto cell=i-head;value=head+(axis==0?0:axis==1?cell/grid:cell%grid);}
+    else value=head+grid+(i-head-V);
+   }
+   pos[axis*length+i]=value;
+  }
   for(int i=0;i<8;i++){
    hidden=e.run("backbone_int8/chunk_"+std::to_string(i)+".onnx",{"hidden_in","position_ids"},inputs(tensor(hidden,{1,length,H}),tensor(pos,{3,1,length})),i==7?"hidden":"hidden_out",(i==7?N:length)*H);
   }
@@ -80,6 +103,15 @@ int main(int argc,char** argv){
   for(int64_t i=0;i<N;i++){
    double best=-std::numeric_limits<double>::infinity();
    for(int64_t k=0;k<K;k++){double v=double(logits[i*K+k])+double(noise[i*K+k]);if(v>best){best=v;codes[i]=k;}}
+  }
+  // Stop at codes: the existing plain decoder does not implement source conditioning.
+  if(conditional){
+   std::ofstream l(work/"logits.bin",std::ios::binary),c(work/"codes.bin",std::ios::binary);
+   l.write(reinterpret_cast<const char*>(logits.data()),logits.size()*sizeof(float));
+   c.write(reinterpret_cast<const char*>(codes.data()),codes.size()*sizeof(int64_t));
+   if(!l||!c)throw std::runtime_error("Write failed");
+   std::cout<<"CONDITIONAL_CODES_OK sequence="<<length<<" total_ms="<<ms(start,Clock::now())<<std::endl;
+   return 0;
   }
   auto guidance=e.run("clip_text_fp16.onnx",{"clip_ids"},inputs(tensor(clip,{1,C})),"text_guidance",C*768);
   constexpr size_t hw=512*512;

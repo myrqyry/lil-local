@@ -235,3 +235,84 @@ Compile prefix probe as above, then pass CANDIDATE NEW_PROFILE_DIR
 FEATURE_DIR/image_0.bin FEATURE_DIR/image_1.bin. Actual CUDA profiles
 must be inspected to qualify a run. No runtime/catalog/plugin changes,
 no push. Full pnpm verify not rerun for isolated qualification scripts.
+
+## Real multimodal prompt and code prediction — 2026-12-11
+
+Rendered the pinned Qwen tokenizer_config chat template with Jinja2
+using the official SourcePromptTokenizer message shape, image followed
+by instruction, generation prompt enabled, thinking disabled. The split
+around image_pad and the instruction marker yields head IDs
+[248045,846,198,248053], mid [248054], and the same nine-token tail
+as T2I. The source prompt helper checks those exact IDs and omits the
+image placeholder from the text embedding sequence. With 256 vision
+and 128 decision tokens the 512-token candidate permits at most 114
+instruction tokens (14 template tokens). Oversize requests fail
+explicitly rather than silently clipping to a different instruction.
+Three focused node:test cases passed (template, capacity, rejection).
+
+Native input fixture preparation has an explicit --source option,
+retaining the established pinned-asset checks and seed-42 state/Gumbel
+generator. The native smoke harness accepts the derived backbone root
+and a real vision feature file, inserts the 256 visual vectors after the
+four-token head, assigns spatial rotary positions, and appends actual
+decision embeddings. Runs through the existing image head, writes
+FP32 logits [128,8192] and int64 codes [128], then stops. It deliberately
+does NOT call the plain decoder in source mode. The CLIP IDs in this
+fixture are unused in source mode. Future decoder input must use the
+official separate decoder text and task ID, not the generator instruction.
+The browser RNG is not the official PyTorch sampling implementation.
+
+| Source | Instruction | Sequence | Native prediction |
+| --- | --- | ---: | ---: |
+| Cabin | Official anime style instruction | 417 | 4828.62 ms |
+| Octopus | Same anime instruction | 417 | 4845.82 ms |
+| Cabin | Official watercolor instruction | 444 | 4830.82 ms |
+| Cabin | Repeat anime instruction | 417 | 4653.72 ms |
+
+All 35 original model assets and all derived graph/weight hashes verified.
+State/time/Gumbel buffers byte-identical across instructions. All 11
+graphs (decision, token embedding, eight backbone chunks, image head)
+have actual CUDA node events in each run; vision extraction is separate.
+All logits finite, all codes in range. Repeat logits and codes byte
+identical. Changing only source image changes 127/128 codes (maximum
+absolute logit delta 148.25). Changing only instruction changes 105/128
+codes (max logit delta 71.3349609375). Sensitivity establishes conditioning,
+not semantic edit quality or official-reference numerical parity.
+
+Real negative preflight tests reject truncated features, T2I fixture
+passed to source mode, and a source prompt passed without vision features;
+none publishes codes. Final rebuild repeated conditional logits/codes
+exactly; both original and derived backbone T2I paths produced the
+existing reference RGB and codes exactly. No actual edited image yet.
+No additional model downloads. No changes to production runtime, catalog,
+or installed OBS source. Full pnpm verify not rerun for standalone probes.
+
+Reproduce with existing verified model, candidate, and vision features:
+
+    node --test scripts/jeveration-source-prompt.test.mjs
+    node scripts/jeveration-native-input.mjs "$MODEL" "$WORK/source.bin" "$INSTRUCTION" --source
+    # Compile native-smoke as documented above; create empty output dir.
+    "$WORK/native-smoke" "$MODEL" "$WORK/source.bin" "$OUT" "$CANDIDATE" "$FEATURES"
+
+Receipts and input fixtures:
+ /media/myrqyry/Windows/meristem-cache/jeveration/conditional-codes.M5Jpfa
+
+### Next gate: source decoder
+
+Official source_decoder512.pt at linlinlinlinsdada/Jeveration revision
+48c66dceebe76fbfa588072547d5360f8029ee29, 1,251,917,483 bytes,
+SHA-256 881c0919dfbb2a454d601ef7b2b253b13e97a50d0aa1e6209aa34d76bd76ffb3.
+Official tokenizer.py SourceDecoder adds four convolutional stages for
+source features, task embedding (IDs 1=edge, 2=depth, 3=colorize,
+4=style), and gated replacements of patch states every fourth decoder
+transformer layer. It consumes codebook vectors [B,64,1,128], CLIP
+guidance [B,77,768], RGB source [B,3,512,512] in [0,1], task [B].
+Source decoder checkpoint contains complete decoder weights, not just
+the gates; do not assume they equal the existing plain decoder weights.
+Use weights_only checkpoint loading and strict model keys, explicit
+fixed-shape export with codebook gather, and compare to official
+reference under documented dtype. Only then run actual native edit
+acceptance. Existing cached Torch 2.14.1+cu130 package located on Windows
+drive, not a verified importable environment. System Python lacks
+Torch; keep acquisition/build/export on the secondary drive (root has
+only ~3.9 GiB free). No decoder weights acquired this pass.
