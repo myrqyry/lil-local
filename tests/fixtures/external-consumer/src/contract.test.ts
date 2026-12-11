@@ -286,3 +286,13 @@ describe('packed compact image-segmentation consumer', () => {
     )).rejects.toThrow(/supported/i)
   })
 })
+
+import { JeverationSession, jeverationAssetManifest } from '@lil-local/jeveration'
+it('packs the explicit local Jeveration API without acquisition on construction', async () => {
+  expect(jeverationAssetManifest).toHaveLength(35)
+  let reads = 0
+  const session = new JeverationSession({assets:async()=>{reads++;throw Error('unexpected read')}})
+  await session.dispose()
+  expect(reads).toBe(0)
+  await expect(session.generate('cabin')).rejects.toThrow('disposed')
+})

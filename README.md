@@ -352,6 +352,7 @@ in consuming applications rather than in the shared runtime packages.
 | `packages/depth-estimation` | `@lil-local/depth-estimation` | Canonical `DepthFrame`; existing depth pipelines plus pinned Depth Anything V2 Q8/WASM and experimental FP16/WebGPU |
 | `packages/image-segmentation` | `@lil-local/image-segmentation` | Face parsing, SAM 2.1, opt-in quantized SlimSAM-77 point selection and U²-Net foreground-matte candidate |
 | `packages/decision-onnx` | `@lil-local/decision-onnx` | Opt-in D1 Omni ONNX WebGPU text-decision slice |
+| `packages/jeveration` | `@lil-local/jeveration` | Opt-in 512x512 text-to-image, sequential ONNX WebGPU-requested execution |
 | `packages/pix2pix-webgpu` | `@lil-local/pix2pix-webgpu` | Opt-in Rust/Wasm custom WebGPU Pix2Pix U-Net 256 image translation |
 | `packages/embedding-litertlm` | `@lil-local/embedding-litertlm` | Opt-in LiteRT-LM EmbeddingGemma 2 WebGPU text embeddings |
 | `packages/react-litert` | `@lil-local/react-litert` | React bindings for the managed LiteRT runtime |

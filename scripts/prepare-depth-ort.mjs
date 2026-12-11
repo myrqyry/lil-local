@@ -33,3 +33,17 @@ for(const name of ['ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm']){
   await copyFile(original,local)
   if(createHash('sha256').update(await readFile(original)).digest('hex')!==createHash('sha256').update(await readFile(local)).digest('hex'))throw new Error('Resonator runtime asset copy verification failed')
 }
+
+// Jeveration uses the playground's exact WebGPU ORT distribution, isolated
+// from the Transformers.js runtime version used by depth.
+const jeverationDistribution=dirname(playgroundRequire.resolve('onnxruntime-web/webgpu'))
+const jeverationDestination=join(root,'apps/playground/public/jeveration-ort')
+await mkdir(jeverationDestination,{recursive:true})
+for(const variant of ['jsep','asyncify','jspi']){
+ for(const ext of ['mjs','wasm']){
+  const name='ort-wasm-simd-threaded.'+variant+'.'+ext
+  const original=join(jeverationDistribution,name),local=join(jeverationDestination,name)
+  await copyFile(original,local)
+  if(createHash('sha256').update(await readFile(original)).digest('hex')!==createHash('sha256').update(await readFile(local)).digest('hex'))throw new Error('Jeveration runtime asset copy verification failed')
+ }
+}

@@ -14,6 +14,7 @@ const packages = [
   ['text-gen', 'text-gen.tgz'],
   ['embedding-litertlm', 'embedding-litertlm.tgz'],
   ['decision-onnx', 'decision-onnx.tgz'],
+  ['jeveration', 'jeveration.tgz'],
   ['pix2pix-webgpu', 'pix2pix-webgpu.tgz'],
   ['sharp-onnx', 'sharp-onnx.tgz'],
   ['encoder', 'encoder.tgz'],

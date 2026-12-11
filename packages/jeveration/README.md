@@ -1,0 +1,81 @@
+# @lil-local/jeveration
+
+Opt-in local **text-to-image**, fixed 512 × 512 RGB. Pinned community INT8
+ONNX export, not the official conditional/dense-prediction pipeline. The
+browser WebGPU-requested sequential implementation has generated a real
+image on an RTX 2070 SUPER; it reproduced the reference browser image
+byte-for-byte for the same prompt and seed. Not real-time.
+
+## Public API
+
+```ts
+import { JeverationSession, jeverationAssetManifest } from '@lil-local/jeveration'
+import * as ort from 'onnxruntime-web/webgpu'
+
+// Host owns runtime configuration and explicit model acquisition.
+// Serve exact-version ORT assets on the same local origin.
+ort.env.wasm.wasmPaths = '/ort/'
+const session = new JeverationSession({
+  ort,
+  assets: async (path, signal) => {
+    // Resolve ONLY from an already-acquired local asset store.
+    return localAssets.read(path, signal)
+  },
+})
+try {
+  const result = await session.generate('A red cabin by an alpine lake', 42, {
+    signal: abortController.signal,
+    progress: ({ graph, phase }) => console.log(graph, phase),
+  })
+  // result.rgb is interleaved RGB uint8, 512x512; codes are 128 BigInt64 values.
+} finally {
+  await session.dispose()
+}
+```
+
+The example's `localAssets` and `abortController` are caller-owned. The
+manifest lists 35 files, 6,257,180,430 bytes total. No downloads happen on
+construction. The reader must transfer ownership of returned bytes; do not
+mutate them while the request is active. The package checks every read
+against the exact pinned size and SHA-256 or Git blob hash, and refuses
+unknown paths. The package does not provide a cache/downloader yet. The
+caller must configure ORT's local WASM files and prevent unintended network
+access in its environment. ORT can place individual shape/other operations
+outside the preferred provider; the returned receipt reports **requested**
+WebGPU, not verified per-node placement.
+
+One generation per session. Cancellation is cooperative between stages:
+an active native call may finish before cancellation is acknowledged.
+No new stage or successful stale output is returned after abort is
+observed. Disposal waits for active work to retire. A graph release error
+poisons the session. Graphs are loaded, executed, read back and released
+one at a time, not retained between generations. The Lil Local playground wraps this API in its own dedicated worker and
+shared workspace admission. Resident-group optimization remains separate work.
+No CPU retry, remote inference, image conditioning, arbitrary sizes,
+negative prompt, CFG or diffusion steps.
+
+The seed is an unsigned 32-bit integer. The upstream browser RNG aliases
+0 and 1 and differs from PyTorch's RNG. Model and tokenizer revisions
+are pinned; no cross-platform determinism or general quality claim.
+
+## Attribution and evidence
+
+Orchestration and sampling are adapted from the Apache-2.0
+[Jeveration WebGPU Space](https://huggingface.co/spaces/linoyts/Jeveration-WebGPU/tree/58726ce39396d4ea1f3d516c62319e6c441cb7e3).
+See the pinned model card and original component licenses before distributing
+weights. No weights are bundled. See
+[qualification](../../docs/verification/2026-12-10-jeveration-candidate.md)
+for the exact scope and reproduction instructions.
+
+### Optional host-side read-ahead
+
+Set `prefetchBackbone: true` in the session constructor to overlap the
+next backbone graph's verified local read with the current graph's
+execution. The extra serialized graph is capped at 512 MiB; this is
+not a total process RAM bound. The reader must support overlapping reads.
+Only one GPU session runs at a time, and outstanding staged reads are
+drained on cancellation/error before retirement. Default is off.
+Single-run qualification on RTX 2070 SUPER: 26.10 s compared with a
+27.13 s sequential observation, identical reference PNG. Not a robust
+speed benchmark. Retaining even one backbone graph on this device failed
+with Vulkan out-of-device-memory; GPU residency is deliberately not exposed.

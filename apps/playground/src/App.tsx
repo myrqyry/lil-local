@@ -17,6 +17,8 @@ import { Qwen3TtsPanel } from './components/Qwen3TtsPanel'
 import { LfmPipelinePanel } from './components/LfmPipelinePanel'
 import { Gemma4Panel } from './components/Gemma4Panel'
 import { D1DecisionPanel } from './components/D1DecisionPanel'
+import { JeverationPanel } from './components/JeverationPanel'
+import { JEVERATION_MODEL_ID, JEVERATION_MODEL_REVISION } from '@lil-local/jeveration'
 import { Pix2PixPanel } from './components/Pix2PixPanel'
 import { NeuralResonatorPanel } from './components/NeuralResonatorPanel'
 import { SupertonicPanel } from './components/SupertonicPanel'
@@ -104,6 +106,12 @@ const d1Entry: ModelAdapter = {
   parseOutputs: async () => ({}),
 }
 
+const jeverationEntry:ModelAdapter={
+ modelId:'jeveration-onnx-webgpu',
+ metadata:{name:'Jeveration · Local image generation',description:'Single-pass 512×512 text-to-image. Pinned INT8 ONNX graphs, local directory, dedicated WebGPU worker.',modelPath:'',tags:['image','image-generation','onnx','webgpu','pipeline','local-file']},
+ inputSpecs:[],outputSpecs:[],isPipeline:true,prepareInputs:()=>({}),parseOutputs:async()=>({}),
+ catalogAssets:[{label:'Model files',path:'https://huggingface.co/'+JEVERATION_MODEL_ID+'/tree/'+JEVERATION_MODEL_REVISION}],
+}
 const pix2pixEntry: ModelAdapter = {
   modelId: 'pix2pix-edges2shoes-webgpu',
   metadata: {
@@ -224,6 +232,7 @@ const pipelineWorkspaces = {
   'qwen3-tts': {Panel:Qwen3TtsPanel},
   'd1-omni-600m-onnx-webgpu': {Panel:D1DecisionPanel},
   'pix2pix-edges2shoes-webgpu': {Panel:Pix2PixPanel},
+  'jeveration-onnx-webgpu': {Panel:JeverationPanel},
   'neural-resonator-local': {Panel:NeuralResonatorPanel},
   'gemma-4-webgpu': {Panel:Gemma4Panel},
   'lfm2.5-pipelines': {Panel:LfmPipelinePanel},
@@ -268,7 +277,7 @@ const lfmVariants=variants(lfmEntry,[
  {preset:'lfm2.5-encoder-350m-policy-linter',name:'LFM2.5 Policy Linter 350M',tasks:['Check content policy'],assets:hfAssets(encoderPolicyLinterManifest)},
 ])
 const adapters = [
- ...registeredAdapters,neuralResonatorEntry,barkNativeEntry,gtcrnEntry,supertonicEntry,
+ ...registeredAdapters,jeverationEntry,neuralResonatorEntry,barkNativeEntry,gtcrnEntry,supertonicEntry,
  ...variants(ttsEntry,[
   {preset:'fp32',name:'Qwen3-TTS FP32',tasks:['Synthesize speech'],assets:qwenSource},
   {preset:'int4',name:'Qwen3-TTS INT4',tasks:['Synthesize speech'],assets:qwenSource},

@@ -15,6 +15,7 @@
     "@lil-local/text-gen": "file:./archives/text-gen.tgz",
     "@lil-local/embedding-litertlm": "file:./archives/embedding-litertlm.tgz",
     "@lil-local/decision-onnx": "file:./archives/decision-onnx.tgz",
+    "@lil-local/jeveration": "file:./archives/jeveration.tgz",
     "@lil-local/pix2pix-webgpu": "file:./archives/pix2pix-webgpu.tgz",
     "@lil-local/encoder": "file:./archives/encoder.tgz",
     "@lil-local/privacy-filter": "file:./archives/privacy-filter.tgz",

@@ -22,6 +22,7 @@
     "@lil-local/depth-estimation": "workspace:*",
     "@lil-local/encoder": "workspace:*",
     "@lil-local/inference-core": "workspace:*",
+    "@lil-local/jeveration": "workspace:*",
     "@lil-local/kokoro": "workspace:*",
     "@lil-local/nemotron-asr": "workspace:*",
     "@lil-local/pix2pix-webgpu": "workspace:*",

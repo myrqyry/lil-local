@@ -1,0 +1,178 @@
+# Jeveration conditional generation: export compatibility and CUDA prefix probe
+
+Status: conditional generation not implemented. A separately derived
+512-token native CUDA backbone passed synthetic multimodal tests and
+exact existing text-to-image reference parity. No changes to installed Sight.
+
+## Source and candidate inventory
+
+- Official implementation https://github.com/Carol-lyh/Jeveration at
+  cf74be36efe522bdf49adc3326fe233190731812; official weights
+  linlinlinlinsdada/Jeveration at 48c66dceebe76fbfa588072547d5360f8029ee29.
+  See prompts.py (patchify, vision_tokens, build_prefix), model.py (decide,
+  dense_states), pipeline.py (source_to_image, dense_predict).
+- Existing pinned linoyts/Jeveration-int8-ONNX export is T2I only.
+  All backbone chunks accept hidden_in [1,L,2560] and position_ids [3,1,L].
+  The final chunk slices the last 128 states, the head expects [1,128,2560],
+  and the plain decoder accepts codes [1,128] plus CLIP guidance [1,77,768].
+  There is no vision encoder or source-conditioned decoder input.
+- Bharath0209/jeveration-gguf at 63aac5ddcf48512dda6530938cfba7b10e1a1fbf:
+  Q4_K_M 4,431,987,584 bytes; Q8_0 6,481,820,544 bytes. Model card explicitly
+  requires Jeveration support not yet present in upstream stable-diffusion.cpp.
+  GitHub issue/PR search found no match; not a drop-in replacement for Sight.
+- felipedpm/Jeveration-GGUF at cf3dbf7ca3a6992a1546c8c7f721b4b733527020:
+  separated heads, LoRA, source decoder branch, dense heads, plus separately
+  acquired Qwen backbone and vision projector. Apache-2.0
+  https://github.com/felipe-dpmedeiros/edge-jevification at
+  acbf0ba3878046e93175c6ac7dac6b0aef4936c3 has a native C++ interface for edits,
+  depth, normals, segmentation and animations, but explicitly sets
+  n_gpu_layers=0 in jev_pipeline.cpp, initializes the ggml CPU backend in
+  jev_common.cpp, and sets vision use_gpu=false in jev_vision.cpp. Requires a
+  patched llama.cpp at 171527522610996f5f0acf12334e185156ca8f44.
+  Interesting alternative, not qualified on CUDA; do not configure its
+  build against a shared llama.cpp checkout (it applies patches).
+- Akbartus/Jeveration-Node-GGUF at dccac96655bf7237333f27bdf1b3f34aa4187cb8:
+  6.03 GB mixed 4-bit or 7.22 GB 8-bit packed model. Companion
+  https://github.com/akbartus/Jeveration-Node at
+  d0647e8343851e9710ca3ab38b67f19cad593308 documents Apple Silicon/macOS and
+  Node 26 with modified native llama.cpp. Linux CUDA not qualified.
+  No reason to introduce Node runtime into Sight.
+
+No new weights downloaded and none of these alternate engines executed.
+
+## Actual native conditional-prefix ABI experiment
+
+scripts/jeveration-prefix-probe.cpp builds three lanes of synthetic FP32
+hidden input: baseline, modified visual cells, and baseline with flat
+rather than spatial rotary positions. Single unpadded sequence, text head
+4 tokens, square visual grid, text after image, 128 decision states.
+Spatial positions follow official build_prefix/decide (time constant over
+image, row and column axes, compressed text continuation). Position
+contract tested independently; actual graph outputs checked for exact shape,
+finite values and sensitivity. Existing installed ORT CUDA runtime;
+one session per chunk; no changes to models. All 35 assets verified before
+runs using the existing native-input script.
+
+| Grid | Text after | Total L | Result |
+| --- | --- | --- | --- |
+| 8x8 | 16 | 212 | all eight chunks passed, 3 lanes, 4424.82 ms |
+| 12x12 | 44 | 320 | all eight chunks passed, 3 lanes, 5126.1 ms |
+| 12x12 | 45 | 321 | chunk 0 failed |
+| 16x16 | 16 | 404 | chunk 0 failed |
+
+At L=212 final hidden max absolute deltas: changed vision 6.91599,
+changed rotary positions 1.05542. Every chunk had actual CUDA node
+events (2733 per chunk except last 2739) plus 867 CPU node events
+over three runs. At L=320 deltas 9.11042 and 1.48922. At L=321 and
+404 layer 0 linear-attention norm Mul_3 fails broadcast of
+[10240,128] versus [10272,128] or [12928,128]. This is a tested ceiling,
+not proof of every possible length or numerical parity with PyTorch.
+Synthetic embeddings are not actual vision features; no decoded edit.
+
+Reproduce with existing local ORT includes/library, verified asset directory,
+new output directory and C++17 compiler. Compile defaults (16,16) reproduce
+the expected failure; -DJEV_GRID=8 passes, -DJEV_GRID=12 -DJEV_AFTER=44
+passes and -DJEV_GRID=12 -DJEV_AFTER=45 fails. Invoke executable with no
+arguments for position tests, or MODEL_DIR NEW_PROFILE_DIR for native
+execution. Preserve CUDA profiles and verify provider events. Receipts
+on Windows drive meristem-cache/jeveration/prefix-probe.L5jPGl.
+
+## Next export gates
+
+Full 512x512 image conditioning uses a 16x16 visual token grid, plus text
+and 128 decisions, so it exceeds 320 even without instruction text.
+Do not advertise lower-resolution conditioning just because a synthetic
+short prefix runs. Re-export backbone with correct linear-attention length
+and mask semantics for image inputs; validate numerically against official
+reference. Add Qwen vision tower, exact multimodal prompt template and
+patchification, source decoder with actual image/task conditioning, and
+compare edits for two source images with the same caption and seed.
+Dense prediction uses 432 queries (not 128) and distinct task readouts;
+requires separate final slice/mask/query/head export and correct spatial
+positions/postprocessing. Native CUDA qualification, memory measurements,
+and actual OBS integration before exposing any capability.
+
+Only standalone probe and documentation added. Full pnpm verify not rerun;
+native compile, position contracts, real CUDA runs and expected negative
+boundaries were verified. No production path or installed binary changed.
+
+
+## Derived 512-token backbone — real native CUDA qualification
+
+The 320-token failure is a structural export limitation: each of the 24
+linear-attention layers has five statically unrolled 64-token recurrent
+blocks. Increasing the padding length alone cannot extend the recurrence.
+`scripts/jeveration-extend-backbone.py` derives a separate candidate from
+the exact pinned graph and external-data hashes. It preserves blocks 0–3,
+clones block 3 (including the recurrent-state update) three times for
+blocks 4–6, and moves the original terminal block to index 7, wiring
+its state to block 6. Five chunk-count shape constants per layer become
+eight and the padding and output reshape lengths become 512. Existing
+weight initializers are byte-identical. The derived graphs pass the ONNX
+checker and copied external-data files retain their published hashes.
+This is a layout-specific derivation, not a general ONNX optimizer.
+
+The first attempt to share weights through symlinks was rejected by ORT
+1.30 external-data path validation. The working derivation uses verified
+local copies instead. Original pinned files remain unmodified. Derived
+graph SHA-256 and external weight digests are recorded in derivation.json.
+The candidate is deliberately not registered in the model catalog or Sight.
+
+| Model | Sequence | Native outcome |
+| --- | ---: | --- |
+| Original | 320 | passed (5657.34 ms) |
+| Derived | 320 | passed (6145.34 ms) |
+| Derived | 404 | passed (6381.4 ms) |
+| Derived | 512 | passed (6392.1 ms) |
+| Derived | 513 | failed (expected traced limit) |
+
+Times above cover all eight chunks with three synthetic lanes per chunk,
+session loads and profiling, not image-generation latency. All three
+320-token final hidden buffers are byte-identical to the original,
+maximum absolute difference 0. All eight graphs have actual CUDA node
+events at L=320/404/512, and all three lanes yield finite expected shapes.
+L=404 visual/rotary sensitivity maxima are 8.8208 and 1.37326. L=512
+maxima are 7.44952 and 1.36297. The 513-token failure is again the
+linear-attention norm Mul_3 broadcast, now [16384,128] vs [16416,128].
+The experimental native T2I harness can take an optional fourth argument
+for the derived backbone root, leaving all other graphs pinned. Complete
+cabin T2I with the existing native seed-42 fixture ran in 5389.42 ms;
+all 128 sampled codes and all 786432 RGB bytes exactly matched the
+previous native reference. Not a controlled latency benchmark.
+
+Reproduce on the existing CUDA-capable local runtime (C++17, Python
+onnx/numpy). Set MODEL to the pinned asset directory, CANDIDATE to a
+new directory, ORT_INCLUDE and ORT_LIBRARY to existing native headers
+and library, and WORK to a scratch directory:
+
+```sh
+python3 scripts/jeveration-extend-backbone.py "$MODEL" "$CANDIDATE"
+c++ -O2 -std=c++17 -I"$ORT_INCLUDE" \
+  scripts/jeveration-prefix-probe.cpp "$ORT_LIBRARY" \
+  -Wl,-rpath,"$(dirname "$ORT_LIBRARY")" -o "$WORK/probe-404"
+"$WORK/probe-404"
+"$WORK/probe-404" "$CANDIDATE" "$WORK/prefix-404"
+```
+
+Use -DJEV_GRID=12 -DJEV_AFTER=44 for L=320, comparing lane_0.bin,
+lane_1.bin and lane_2.bin with cmp against original model results;
+-DJEV_GRID=16 -DJEV_AFTER=124 for L=512 and -DJEV_AFTER=125 for L=513.
+The probe now emits raw final hidden buffers for comparison. For T2I
+parity, compile scripts/jeveration-native-smoke.cpp with the same
+headers/library; run with MODEL, existing verified INPUT_BIN,
+NEW_OUTPUT_DIR, CANDIDATE; compare raw RGB and code output with native
+reference. Verify derived hashes from the receipt before execution.
+No new model weights downloaded. Windows-drive candidate and test
+evidence retained under:
+the local derived-backbone output directory (not distributed)
+and sibling profile/output/log directories.
+
+512 supports a 256-cell visual prefix and 128 decision tokens with up
+to 128 tokens left for *all* surrounding text/template tokens, not every
+possible long prompt. It is a bounded fixed recurrence, not unlimited
+dynamic length. The 432-query dense path still needs its own export.
+No actual vision encoder embeddings, source-conditioned decoder, or
+official PyTorch conditional numerical reference tested. Those gates
+remain before any I2I claim or plugin change. Native CUDA probes and
+full T2I parity passed; full pnpm verify not rerun for isolated
+experimental scripts.

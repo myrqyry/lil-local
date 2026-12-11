@@ -8,6 +8,7 @@ vi.mock('./components/ModelRunner', () => ({
     const bonsai = adapters.find(a => a.modelId === 'bonsai2-2b-onnx-webgpu-candidate')
     const pix2pix = adapters.find(a => a.modelId === 'pix2pix-edges2shoes-webgpu')
     const gemma = adapters.find(a => a.modelId === 'gemma-4-webgpu')
+    const jeveration = adapters.find(a => a.modelId === 'jeveration-onnx-webgpu')
     return <section
       data-model-id={bonsai?.modelId}
       data-disabled={String(bonsai?.disabled)}
@@ -15,6 +16,8 @@ vi.mock('./components/ModelRunner', () => ({
       data-pix2pix-pipeline={String(pix2pix?.isPipeline)}
       data-gemma={gemma?.modelId}
       data-gemma-pipeline={String(gemma?.isPipeline)}
+      data-jeveration={jeveration?.modelId}
+      data-jeveration-pipeline={String(jeveration?.isPipeline)}
     >
       {bonsai?.metadata.name}
       {pix2pix?.metadata.name}
@@ -33,6 +36,12 @@ describe('catalog special workspaces', () => {
     const html = renderToStaticMarkup(<App />)
     expect(html).toContain('data-gemma="gemma-4-webgpu"')
     expect(html).toContain('data-gemma-pipeline="true"')
+  })
+
+  it('exposes Jeveration as an explicit image generation pipeline', () => {
+    const html = renderToStaticMarkup(<App />)
+    expect(html).toContain('data-jeveration="jeveration-onnx-webgpu"')
+    expect(html).toContain('data-jeveration-pipeline="true"')
   })
 
   it('exposes Pix2Pix as an explicit pipeline workspace rather than a LiteRT model', () => {

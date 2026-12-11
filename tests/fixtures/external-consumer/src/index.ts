@@ -289,3 +289,5 @@ export function proposeNativeTool(client: NarrowWorkerClient): Promise<LiteRtLmW
 
 // Public packed-consumer lifecycle contract. No worker is created here.
 export const disposeExternalWorker = (client: NarrowWorkerClient) => client.disposeAsync()
+
+export { JeverationSession, jeverationAssetManifest, JEVERATION_MODEL_REVISION } from '@lil-local/jeveration'

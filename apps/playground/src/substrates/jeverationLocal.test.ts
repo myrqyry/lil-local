@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest'
+import { selectJeverationFiles, runJeverationJob, type JeverationWorkerPort } from './jeverationLocal'
+import { jeverationAssetManifest } from '@lil-local/jeveration'
+import { WorkspaceAdmission } from '../workspaceAdmission'
+
+const fixture=()=>jeverationAssetManifest.map(a=>({name:a.path.split('/').pop(),webkitRelativePath:'model/'+a.path,size:a.bytes} as File))
+describe('Jeveration local directory',()=>{
+ it('maps exactly the pinned paths, without reading model bytes',()=>{
+  const files=fixture()
+  expect(selectJeverationFiles([...files,{webkitRelativePath:'model/README.md',size:1} as File])).toEqual(jeverationAssetManifest.map((a,i)=>({path:a.path,file:files[i]})))
+ })
+ it('rejects missing, duplicate and wrong-size assets',()=>{
+  expect(()=>selectJeverationFiles(fixture().slice(1))).toThrow(/Missing/)
+  const f=fixture(); expect(()=>selectJeverationFiles([...f,f[0]])).toThrow(/Duplicate/)
+  expect(()=>selectJeverationFiles([{...f[0],size:0} as File,...f.slice(1)])).toThrow(/Size/)
+ })
+})
+function fake(){
+ let sent:unknown[]=[];let terminated=false
+ const worker:JeverationWorkerPort={
+  onmessage:null,onerror:null,onmessageerror:null,
+  postMessage:m=>{sent.push(m)},terminate:()=>{terminated=true},
+ }
+ return {worker,sent,terminated:()=>terminated,emit:(data:unknown)=>worker.onmessage?.call(worker as Worker,{data} as MessageEvent)}
+}
+describe('admitted Jeveration worker',()=>{
+ it('holds admission until acknowledged retirement, even on cancellation',async()=>{
+  const admission=new WorkspaceAdmission(), f=fake(),controller=new AbortController()
+  const run=runJeverationJob({files:[],prompt:'cabin',seed:42,wasmBase:'/ort/',signal:controller.signal,admission,createWorker:()=>f.worker})
+  const rejected=expect(run).rejects.toMatchObject({name:'AbortError'})
+  await Promise.resolve();await Promise.resolve()
+  controller.abort()
+  expect(f.sent).toContainEqual({kind:'cancel'})
+  let granted=false
+  const next=admission.acquire('next').then(v=>{granted=true;return v})
+  await Promise.resolve()
+  expect(granted).toBe(false);expect(f.terminated()).toBe(false)
+  f.emit({kind:'done',outcome:'cancelled'})
+  await rejected
+  const lease=await next
+  expect(f.terminated()).toBe(true);await lease.releaseAfter(Promise.resolve())
+ })
+ it('fails closed on unknown cleanup after worker crash',async()=>{
+  const admission=new WorkspaceAdmission(),f=fake()
+  const run=runJeverationJob({files:[],prompt:'cabin',seed:42,wasmBase:'/ort/',admission,createWorker:()=>f.worker})
+  const rejected=expect(run).rejects.toThrow(/worker/)
+  await Promise.resolve();await Promise.resolve()
+  f.worker.onerror?.call(f.worker as Worker,{message:'worker crashed'} as ErrorEvent)
+  await rejected
+  expect(f.terminated()).toBe(true)
+  await expect(admission.acquire('next')).rejects.toThrow(/cleanup failed/)
+ })
+})
