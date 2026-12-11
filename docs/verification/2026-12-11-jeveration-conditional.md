@@ -316,3 +316,91 @@ acceptance. Existing cached Torch 2.14.1+cu130 package located on Windows
 drive, not a verified importable environment. System Python lacks
 Torch; keep acquisition/build/export on the secondary drive (root has
 only ~3.9 GiB free). No decoder weights acquired this pass.
+
+## Official source decoder exported and actual style-transfer images — 2026-12-11
+
+Acquired only the official source_decoder512.pt (1,251,917,483 bytes)
+and the pinned decoder source/configuration files identified above.
+Checkpoint SHA-256 matched the published digest. Used the existing
+ComfyUI Python environment (Torch 2.14.0+cu130, ONNX 1.23.0) read-only;
+RTX 2070 SUPER SM75 CUDA FP16 tested. No new Python environment or runtime
+dependencies installed. The existing pinned plain ONNX decoder's FP16
+codebook initializer is reused, not the standardized decision codebook.
+
+scripts/jeveration-export-source-decoder.py verifies source files,
+checkpoint, config, plain-decoder graph/external weights before loading.
+It imports the pinned TA-TiTok block module and extracts the exact
+official SourceDecoder class without loading the entire VLM.
+torch.load uses weights_only=True and mmap=True, strict state dict
+loading passed. Entire decoder converted to FP16 on CUDA; this differs
+from the official BF16 autocast reference, which is not native to
+Turing. Five actual FP16 Torch outputs retained. Fixed-shape legacy
+TorchScript ONNX export opset 17, ONNX checker passed.
+Result source_decoder_fp16.onnx: 627346532 bytes, SHA-256
+eecf179653f86b873beeab6905b198938d22e9e917d6235a11c8dd9a35421fad.
+Graph inputs int64 codes [1,128], FP32 text_guidance [1,77,768],
+FP32 source [1,3,512,512] in [0,1], int64 task [1]; output
+FP32 image [1,3,512,512] before clamp. Learned source gates preserved.
+Not a derived plain decoder, and not a BF16 or official PyTorch
+full-pipeline parity claim.
+
+The guidance script produces CLIP IDs from the separate official
+decoder text (without "Edit the image:" generator prefix). Both anime
+and watercolor fixture IDs matched exactly. Existing native CUDA CLIP
+tower supplies actual features. The decoder probe reuses the native
+ORT harness, runs CLIP then source decoder, and emits raw image
+with per-graph profiling. All six native executions succeeded.
+
+| Case | Decoder run ms | Raw mean absolute error vs FP16 Torch | Max error |
+| --- | ---: | ---: | ---: |
+| Cabin anime | 144.185 | 0.00016108 | 0.00830078 |
+| Octopus anime | 130.929 | 0.00018435 | 0.01269531 |
+| Cabin watercolor | 125.202 | 0.00015111 | 0.00585938 |
+| Change only source image | 134.124 | 0.00018726 | 0.00732422 |
+| Change only task ID | 129.571 | 0.00013585 | 0.00341797 |
+| Repeat cabin anime | 127.44 | 0.00016108 | 0.00830078 |
+
+Times exclude session load (approximately 510–578 ms), CLIP and
+prediction/vision stages. Every decoder profile shows 1089 CUDA node
+events, no CPU node events. Native repeat identical raw image.
+Fixed codes/guidance with different source image changes raw mean
+0.06988; changing only task from 4 to 3 changes mean 0.06150.
+Native invalid task and truncated RGB rejected before image output.
+Verification script checks finite outputs, mean error <0.002,
+max error <0.025, source/task sensitivity, repeat exactness, and CUDA
+node profiles. Actual PNGs of cabin anime, octopus anime and cabin
+watercolor visually inspected: recognizably preserve source layout,
+distinct anime/watercolor rendering. Source-to-image style transfer
+has been executed in linked stages with real image feature extraction,
+real conditional code prediction, CLIP guidance and native source
+decoder, not yet one integrated production API. Task IDs 1/2/3
+(edge, depth, colorize) have not been qualified end-to-end; changing
+a task ID with style codes is only a decoder sensitivity test.
+Dense prediction remains separate.
+
+Artifacts and receipts on the Windows drive:
+ /media/myrqyry/Windows/meristem-cache/jeveration/source-decoder.F6YVJF
+Includes pinned checkpoint, source/config, export, raw source RGB,
+decoder text IDs/guidance, Torch references, native outputs/PNG and
+acceptance.json. To reproduce, compile
+scripts/jeveration-source-decoder-probe.cpp with the same ORT headers,
+library and rpath as native-smoke. Prepare separate decoder CLIP IDs:
+
+    node scripts/jeveration-source-decoder-guidance.mjs "$MODEL" "$NEW_IDS" "$DECODER_TEXT"
+    "$PROBE" "$MODEL" - "$IDS" "$CODES" "$SOURCE_RGB" 4 "$NEW_GUIDANCE_DIR"
+    # Existing export work directory uses documented fixture filenames and
+    # sibling conditional-codes.M5Jpfa; run with explicit local work/model paths.
+    "$TORCH_PYTHON" scripts/jeveration-export-source-decoder.py "$WORK" "$MODEL"
+    "$PROBE" "$MODEL" "$EXPORT" "$IDS" "$CODES" "$SOURCE_RGB" 4 "$NEW_RESULT_DIR"
+    python3 scripts/jeveration-verify-source-decoder.py "$WORK"
+
+The verifier expects the six named native result directories and five
+reference buffers specified in the export script. Export refuses to
+overwrite an existing ONNX file; large artifacts intentionally remain
+outside Git. No installation, catalog exposure, or push. Next:
+integrate the proven conditional stages into one bounded-memory worker
+with explicit local assets, correct task-specific instruction/decoder
+text and cancellation; qualify actual depth/edge/colorize inputs and
+then expose in Sight/lil-local. No silent fallback to plain decoder.
+
+Final compiled probe reproduced the cabin image exactly. Full pnpm verify passed (38.73 s, exit 0); existing Vite chunk-size and dynamic-import warnings remain.

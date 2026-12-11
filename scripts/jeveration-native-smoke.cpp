@@ -123,5 +123,6 @@ int main(int argc,char** argv){
   r.write(reinterpret_cast<const char*>(rgb.data()),rgb.size());c.write(reinterpret_cast<const char*>(codes.data()),codes.size()*sizeof(int64_t));
   if(!r||!c)throw std::runtime_error("Write failed");
   std::cout<<"NATIVE_IMAGE_OK total_ms="<<ms(start,Clock::now())<<std::endl;
+  return 0;
  }catch(const std::exception& e){std::cerr<<"NATIVE_FAILURE "<<e.what()<<std::endl;return 1;}
 }
