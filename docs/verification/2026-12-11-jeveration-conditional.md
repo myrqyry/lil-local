@@ -561,3 +561,80 @@ Reproduce graph derivation:
 Compile dense-backbone-probe.cpp with same native ORT headers/library
 and rpath as prior native smoke; run with arguments
 MODEL DENSE_BACKBONE VISION_ROOT PATCHES IDS NEW_OUTPUT_DIR.
+
+
+## Actual official dense queries and task heads — 2026-12-11
+
+Acquisition completed: jeveration.pt 4,007,527,327 bytes, full published
+SHA-256 verified before rename/load; existing 766,836,736-byte partial
+resumed. A slower isolated Xet attempt was stopped; resumed original
+contiguous transfer completed with checksum gate. No acquisition jobs
+remain. All original image generation assets unchanged.
+
+Exporter scripts/jeveration-export-dense-heads.py rejects incorrect
+size/digest before weights_only=True, mmap=True torch.load. Strict
+EMA dense key set and shapes checked, finite learned parameters,
+strict module loading. FP32 learned spatial query projection plus
+query embeddings, and three Linear-SiLU-Linear task heads exported
+with fixed 432-query shape, opset 17, ONNX checker. No random weights
+used in the actual runs. Existing ComfyUI Torch environment reused.
+Official BF16 autocast and full unquantized backbone parity are not
+claimed; these are FP32 head comparisons using actual quantized
+backbone/vision features.
+
+Official-heads manifest pins four artifacts (79,963,331 bytes):
+queries.onnx [1,432,2560], seg.onnx [1,432,3328],
+depth.onnx [1,432,256], normal.onnx [1,432,768].
+Component CUDA vs CPU Torch max absolute errors respectively
+1.13249e-6, 5.24521e-6, 6.55651e-7, 9.53674e-7.
+Separate synthetic-only tests verify exact formulas, strict malformed
+parameter rejection, actual ONNX component execution and end-to-end
+12-graph ABI. Synthetic manifest rejected by default verifier.
+Incomplete real checkpoint rejected before any export.
+
+New learned-probe executable requires explicit query and head graphs;
+no surrogate-vision-query substitution. Actual indoor room source
+288x384, pinned official image and three task prompts, real 576x768
+patches and 432 spatial queries, actual 12 graph sessions per task.
+Rechecked derived backbone, vision and embedding SHA-256 before runs.
+Verifier independently loads official checkpoint and compares actual
+vision-to-query and hidden-to-window operations against Torch FP32,
+then overlap-add with official F.fold and resize with bilinear
+align_corners=False. Raw maps resized before prediction transforms.
+Saved numerical prediction.npy and official-color diagnostic PNGs.
+
+| Task | Sequence | Native load/run ms | Head max abs error |
+| --- | ---: | ---: | ---: |
+| seg | 916 | 8691.92 | 7.62939453125e-5 |
+| depth | 892 | 8327.44 | 8.940696716308594e-7 |
+| normal | 890 | 8657.85 | 3.814697265625e-6 |
+
+All 12 graphs per task show CUDA node events. Actual query max
+error 9.536743e-7. Segmentation six labels: floor 10700, furniture
+3993, objects 15430, picture 4411, sofa 44292, wall 31766 pixels.
+Depth range 1.11853–5.07120 m, median 2.33245 m (model estimates,
+not measured truth). Surface normal max unit-length error
+1.788139e-7. Three outputs visually inspected against the actual room:
+coherent broad sofa/wall/floor geometry, relatively coarse detail.
+Repeat learned segmentation vision, queries, hidden and windows
+byte-identical. No quantitative ground-truth dataset evaluation.
+
+Three new head tests plus two derivation and four readout tests
+passed; full pnpm verify passed (38.60s; existing Vite warnings).
+Native acceptance was standalone only, not exposed in Sight or
+browser. No production behavior changed, no push.
+
+Reproduce from existing verified cache:
+    "$TORCH_PYTHON" scripts/jeveration-export-dense-heads.py "$CHECKPOINT" "$NEW_HEADS"
+    python3 scripts/jeveration-verify-dense-components.py "$NEW_HEADS"
+    "$PROBE" --components "$NEW_HEADS" "$NEW_COMPONENT_RESULTS"
+    python3 scripts/jeveration-verify-dense-components.py "$NEW_HEADS" "$NEW_COMPONENT_RESULTS"
+    "$PROBE" "$MODEL" "$DENSE_BACKBONE" "$VISION_ROOT" "$NEW_HEADS" "$PATCHES" "$IDS" "$TASK" "$NEW_RESULT"
+    "$TORCH_PYTHON" scripts/jeveration-verify-dense-prediction.py "$CHECKPOINT" "$NEW_HEADS" "$IMAGE" "$TASK" "$NEW_RESULT"
+
+Compile scripts/jeveration-dense-learned-probe.cpp with same native ORT
+headers, library and rpath as prior smoke. All artifacts/receipts
+under dense-probe.4TDbtF on Windows drive. Reuse exact local weights.
+Next: bounded-memory native dense API and Sight integration, then
+browser qualification. Compare depth vs existing Depth Anything 3
+on intended workloads before recommending replacement.

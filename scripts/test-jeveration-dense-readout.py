@@ -30,6 +30,14 @@ class DenseReadoutTests(unittest.TestCase):
         normal=raw[:3]
         np.testing.assert_allclose(m.predictions("normal",normal),F.normalize(torch.from_numpy(normal),dim=0).permute(1,2,0).numpy(),rtol=1e-6,atol=1e-7)
         np.testing.assert_array_equal(m.predictions("normal",np.zeros((3,1,1),np.float32)),np.zeros((1,1,3)))
+    def test_resize_logits_before_predictions(self):
+        raw=np.array([[[2.,0.]],[[0.,4.]]]+[[[-9.,-9.]]]*11,dtype=np.float32)
+        resized=m.resize_raw(raw,3,7)
+        ref=F.interpolate(torch.from_numpy(raw)[None],size=(3,7),mode="bilinear",align_corners=False)[0].numpy()
+        np.testing.assert_allclose(resized,ref,rtol=1e-6,atol=1e-6)
+        np.testing.assert_array_equal(m.predictions("seg",resized),ref.argmax(0))
+        for h,w in [(0,2),(2,0)]:
+            with self.assertRaises(ValueError):m.resize_raw(raw,h,w)
     def test_reject_bad_arrays(self):
         for o in [np.zeros((432,255),np.float32),np.full((432,256),np.nan,np.float32)]:
             with self.assertRaises(ValueError):m.assemble(o,1)

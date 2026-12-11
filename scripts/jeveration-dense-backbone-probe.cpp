@@ -21,6 +21,7 @@ template<class T>std::vector<T> read_exact(const fs::path& p,size_t count){
  std::ifstream f(p,std::ios::binary);auto v=read<T>(f,count);
  if(f.peek()!=-1)throw std::runtime_error("Unexpected trailing data");return v;
 }
+#ifndef JEV_DENSE_ABI_LIBRARY
 int main(int argc,char**argv){
  try{
   auto p=dense_positions(28);const auto l=28+2*queries;
@@ -51,3 +52,4 @@ int main(int argc,char**argv){
   std::cout<<"DENSE_ABI_OK sequence="<<length<<" query_count="<<queries<<" ms="<<ms(start,Clock::now())<<std::endl;
  }catch(const std::exception& e){std::cerr<<"DENSE_ABI_FAILURE "<<e.what()<<std::endl;return 1;}
 }
+#endif

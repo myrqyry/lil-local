@@ -28,3 +28,18 @@ def predictions(task,raw):
     if task=="seg":return raw.argmax(0)
     if task=="depth":return np.exp(np.clip(raw[0],-5,5))
     return (raw/np.maximum(np.linalg.norm(raw,axis=0),1e-12)).transpose(1,2,0)
+
+def resize_raw(raw,height,width):
+    """Half-pixel bilinear resize, matching official align_corners=False."""
+    if raw.ndim!=3 or raw.shape[1]==0 or raw.shape[2]==0 or not isinstance(height,int) or not isinstance(width,int) or not (1<=height<=4096 and 1<=width<=4096) or not np.isfinite(raw).all():
+        raise ValueError("Invalid dense resize dimensions or raw map")
+    _,h,w=raw.shape
+    def axis(n,out):
+        x=(np.arange(out,dtype=np.float32)+np.float32(.5))*np.float32(n/out)-np.float32(.5)
+        x=np.clip(x,0,n-1)
+        i=x.astype(np.int32)
+        return i,np.minimum(i+1,n-1),x-i.astype(np.float32)
+    y0,y1,fy=axis(h,height)
+    x0,x1,fx=axis(w,width)
+    a=raw[:,y0,:]*(1-fy[None,:,None])+raw[:,y1,:]*fy[None,:,None]
+    return a[:,:,x0]*(1-fx[None,None,:])+a[:,:,x1]*fx[None,None,:]
