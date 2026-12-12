@@ -61,7 +61,7 @@ export function createDepthAnythingV2Substrate(
     async create(progress,signal){
       if(signal?.aborted)throw abortError()
       progress?.('wasm')
-      const {pipeline,RawImage,env}=await import('@huggingface/transformers')
+      const {AutoProcessor,AutoModelForDepthEstimation,DepthEstimationPipeline,RawImage,env}=await import('@huggingface/transformers')
       if(signal?.aborted)throw abortError()
       if(!env.backends.onnx.wasm)throw new Error('ONNX WASM backend not available')
       // Transformers.js 4 would otherwise import its ONNX factory from a CDN.
@@ -69,14 +69,24 @@ export function createDepthAnythingV2Substrate(
       env.useWasmCache=false
       env.backends.onnx.wasm.wasmPaths=onnxRuntimeLocalPaths(location.origin,options.wasmBase)
       progress?.('model')
-      const estimator=await pipeline('depth-estimation',DEPTH_ANYTHING_V2.id,{
+      const pretrainedOptions={
         revision:DEPTH_ANYTHING_V2.revision,
         device:backend,
         dtype:backend==='wasm'?DEPTH_ANYTHING_V2.wasmDtype:DEPTH_ANYTHING_V2.webgpuDtype,
-      })
-      if(signal?.aborted){
-        await estimator.dispose()
-        throw abortError()
+      } as const
+      // Generic pipeline discovery in Transformers.js 4.3.2 does not forward
+      // revision to get_pipeline_files. Our exact model/processor are known.
+      // Load them explicitly, then reuse the same public depth pipeline.
+      const processor=await AutoProcessor.from_pretrained(DEPTH_ANYTHING_V2.id,pretrainedOptions)
+      if(signal?.aborted)throw abortError()
+      const model=await AutoModelForDepthEstimation.from_pretrained(DEPTH_ANYTHING_V2.id,pretrainedOptions)
+      let estimator:InstanceType<typeof DepthEstimationPipeline>
+      try{
+        if(signal?.aborted)throw abortError()
+        estimator=new DepthEstimationPipeline({task:'depth-estimation',model,processor})
+      }catch(error){
+        await model.dispose()
+        throw error
       }
       return {
         async infer(input){
