@@ -35,6 +35,13 @@ export function selectDenseFiles(part:DensePart,files:Iterable<File>):LocalJever
  const prefix='dense/'+part+'/'
  return selectFiles(files,jeverationDenseAssetManifest.filter(a=>a.path.startsWith(prefix)),prefix)
 }
+export function selectJeverationBundle(files:Iterable<File>){
+ const all=selectFiles(files,[...jeverationAssetManifest,...jeverationConditionalAssetManifest,...jeverationDenseAssetManifest])
+ const part=(prefix:string)=>all.filter(a=>a.path.startsWith(prefix))
+ return {base:all.slice(0,jeverationAssetManifest.length),
+  conditional:{backbone:part('conditional/backbone/'),vision:part('conditional/vision/'),decoder:part('conditional/decoder/')},
+  dense:{backbone:part('dense/backbone/'),heads:part('dense/heads/')}}
+}
 type JobOptions={
  files:LocalJeverationFile[];prompt:string;seed:number;wasmBase:string;signal?:AbortSignal;edit?:{mode:JeverationEditMode;image:File};
  progress?:(p:JeverationProgress)=>void;admission?:WorkspaceAdmission;createWorker?:()=>JeverationWorkerPort

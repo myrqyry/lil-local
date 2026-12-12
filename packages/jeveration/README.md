@@ -95,6 +95,33 @@ acquired from an external service. See the
 [conditional verification record](../../docs/verification/2026-12-11-jeveration-conditional.md)
 for artifact derivation, provenance and tested scope.
 
+## Complete local model bundle
+
+Optional one-directory layout shared by Sight and the playground:
+original 35 base assets at the root, 19 assets under
+`conditional/{backbone,vision,decoder}`, and 20 assets under
+`dense/{backbone,heads}`. Dense prediction reuses
+`conditional/vision`. The folder contains 74 pinned model files
+(15,236,797,112 logical bytes) and an informational bundle receipt.
+Existing split-folder selection remains supported.
+
+To assemble already acquired, qualified local assets on the same
+filesystem without copying weights:
+
+    python3 scripts/jeveration-bundle.py "$BASE" "$CONDITIONAL" "$DENSE" "$NEW_BUNDLE"
+
+Run from the repository root. The conditional and dense roots use the
+existing native layout (backbone/vision/decoder or backbone/vision/heads).
+The script verifies every source size/digest before creating the
+exclusive output directory; no downloads or overwriting. Hard links
+are ordinary files from the browser picker perspective, not directory
+symlinks. Do not edit model files in place: the originals and bundle
+share inodes. Unsupported filesystems/cross-device links fail explicitly.
+The receipt is informational; both inference runtimes still check
+their pinned model digests. No new persistence permissions are needed.
+Select **Use complete model bundle** and choose the directory once.
+Browser selections remain session-local, not silently restored on reload.
+
 ## Still-image scene analysis
 
 The same session exposes a separate dense API (no prompt or seed):

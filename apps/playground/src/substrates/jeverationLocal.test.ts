@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectJeverationFiles, selectConditionalFiles, selectDenseFiles, runJeverationJob, type JeverationWorkerPort } from './jeverationLocal'
+import { selectJeverationFiles, selectJeverationBundle, selectConditionalFiles, selectDenseFiles, runJeverationJob, type JeverationWorkerPort } from './jeverationLocal'
 import { jeverationAssetManifest,jeverationConditionalAssetManifest,jeverationDenseAssetManifest } from '@lil-local/jeveration'
 import { WorkspaceAdmission } from '../workspaceAdmission'
 
@@ -81,4 +81,17 @@ it('returns numerical maps through the same admitted worker',async()=>{
  f.emit({kind:'done',outcome:'success',result})
  expect(await pending).toEqual(result)
  expect(f.terminated()).toBe(true)
+})
+
+it('selects a complete bundle in one pick, with no partial or ambiguous assets',()=>{
+ const manifest=[...jeverationAssetManifest,...jeverationConditionalAssetManifest,...jeverationDenseAssetManifest]
+ const files=manifest.map(a=>({webkitRelativePath:'bundle/'+a.path,size:a.bytes} as File))
+ const selected=selectJeverationBundle(files)
+ expect(selected.base.length).toBe(35)
+ expect(selected.conditional.vision.length).toBe(2)
+ expect(selected.dense.backbone.length).toBe(16)
+ expect(selected.dense.heads.length).toBe(4)
+ expect(()=>selectJeverationBundle(files.slice(1))).toThrow(/Missing/)
+ expect(()=>selectJeverationBundle([...files,files[0]])).toThrow(/Duplicate/)
+ expect(()=>selectJeverationBundle([...files.slice(0,-1),{...files[files.length-1],size:0} as File])).toThrow(/Size/)
 })

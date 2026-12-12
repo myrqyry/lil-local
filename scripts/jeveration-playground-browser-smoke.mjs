@@ -6,6 +6,9 @@ import {readFileSync,writeFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 
 const directory=process.argv[2]
+const bundled=process.env.JEVERATION_COMPLETE_BUNDLE==='1'
+const representative=bundled&&process.env.JEVERATION_BUNDLE_REPRESENTATIVE==='1'
+const expectedEditWorkers=representative?2:5,expectedDenseWorkers=representative?3:5
 const editRoot=process.env.JEVERATION_EDIT_CACHE,outputRoot=process.env.JEVERATION_EDIT_OUTPUT
 const denseRoot=process.env.JEVERATION_DENSE_CACHE,denseOutput=process.env.JEVERATION_DENSE_OUTPUT
 assert(!denseRoot||denseOutput,'Dense smoke requires output directory')
@@ -34,8 +37,26 @@ try{
  const generate=page.getByRole('button',{name:'Generate image locally'})
  assert(await generate.isDisabled())
  assert.equal(workers.filter(u=>u.includes('jeveration.worker')).length,0)
- await page.getByLabel('Jeveration model directory').setInputFiles(resolve(directory))
- assert.match(await status.innerText(),/35 files selected/)
+ if(bundled){
+  await page.getByLabel('Use complete Jeveration bundle').check()
+  if(editRoot){
+   await page.getByLabel('Jeveration complete bundle').setInputFiles(resolve(editRoot,'687b4fe9993ade3525b54056708406152333bd27'))
+   assert.match(await status.innerText(),/Model bundle incomplete/)
+   assert(await generate.isDisabled())
+   await page.getByLabel('Use complete Jeveration bundle').uncheck()
+   assert(await generate.isDisabled())
+   await page.getByLabel('Jeveration model directory').setInputFiles(resolve(editRoot,'687b4fe9993ade3525b54056708406152333bd27'))
+   assert(await generate.isEnabled())
+   await page.getByLabel('Use complete Jeveration bundle').check()
+   assert(await generate.isDisabled())
+  }
+  await page.getByLabel('Jeveration complete bundle').setInputFiles(resolve(directory))
+  assert.match(await status.innerText(),/74 files selected/)
+  assert.equal(await page.getByLabel('Jeveration model directory').count(),0)
+ }else{
+  await page.getByLabel('Jeveration model directory').setInputFiles(resolve(directory))
+  assert.match(await status.innerText(),/35 files selected/)
+ }
  assert(await generate.isEnabled())
  await generate.click()
  await page.waitForFunction(()=>document.querySelector('[data-testid="jeveration-status"]')?.textContent?.includes('running · backbone_int8/chunk_'),{},{timeout:90000})
@@ -65,9 +86,10 @@ try{
   const mode=page.getByLabel('Jeveration generation mode')
   await mode.selectOption('style')
   assert(await generate.isDisabled())
-  for(const [part,dir] of [['backbone','extend-probe.zrkGOu/extended-copy'],['vision','vision-probe.A6qY1H'],['decoder','source-decoder.F6YVJF']]){
+  if(!bundled)for(const [part,dir] of [['backbone','extend-probe.zrkGOu/extended-copy'],['vision','vision-probe.A6qY1H'],['decoder','source-decoder.F6YVJF']]){
    await page.getByLabel('Jeveration conditional '+part).setInputFiles(resolve(editRoot,dir))
   }
+  if(bundled)assert.equal(await page.getByLabel('Jeveration conditional backbone').count(),0)
   const cases=[
    ['style','first-image-42.png','Convert this image into a clean modern anime illustration, keep the same composition.'],
    ['hed','structure-accept.ulx04p/hed.png','A fluffy white Samoyed puppy smiling in a field of yellow flowers on a sunny afternoon.'],
@@ -80,6 +102,7 @@ try{
    else await page.getByLabel('Jeveration prompt').fill(prompt)
    await page.getByLabel('Jeveration source image').setInputFiles(resolve(editRoot,path))
    assert(await generate.isEnabled())
+   if(representative&&task!=='style')continue
    if(task==='style'){
     await generate.click()
     await page.waitForFunction(()=>document.querySelector('[data-testid="jeveration-status"]')?.textContent?.includes('running · conditional/backbone/'),{},{timeout:90000})
@@ -101,7 +124,7 @@ try{
     assert.equal(receipt,createHash('sha256').update(expected).digest('hex'),'Package vs worker style output')
    }
   }
-  assert.equal(workers.filter(u=>u.includes('jeveration.worker')).length,7)
+  assert.equal(workers.filter(u=>u.includes('jeveration.worker')).length,2+expectedEditWorkers)
   assert.deepEqual(external,[]);assert.deepEqual(errors,[])
  }
  if(denseRoot){
@@ -112,9 +135,12 @@ try{
   assert.equal(await page.getByLabel('Jeveration seed').count(),0)
   assert.equal(await page.getByLabel('Jeveration prompt').count(),0)
   const fixtures=resolve(denseRoot,'dense-probe.4TDbtF')
-  await page.getByLabel('Jeveration dense backbone').setInputFiles(resolve(fixtures,'backbone'))
-  await page.getByLabel('Jeveration dense heads').setInputFiles(resolve(fixtures,'official-heads'))
-  await page.getByLabel('Jeveration conditional vision').setInputFiles(resolve(denseRoot,'vision-probe.A6qY1H'))
+  if(bundled)assert.equal(await page.getByLabel('Jeveration dense backbone').count(),0)
+  else{
+   await page.getByLabel('Jeveration dense backbone').setInputFiles(resolve(fixtures,'backbone'))
+   await page.getByLabel('Jeveration dense heads').setInputFiles(resolve(fixtures,'official-heads'))
+   await page.getByLabel('Jeveration conditional vision').setInputFiles(resolve(denseRoot,'vision-probe.A6qY1H'))
+  }
   await page.getByLabel('Jeveration source image').setInputFiles(resolve(fixtures,'room_1.png'))
   assert(await analyze.isEnabled())
   const previous=await canvas.evaluate(el=>el.toDataURL('image/png'))
@@ -127,6 +153,8 @@ try{
   console.log('DENSE_CANCEL_RETAINED')
   for(const task of ['seg','depth','normal']){
    await mode.selectOption('analyze_'+task)
+   assert(await analyze.isEnabled())
+   if(representative&&task!=='normal')continue
    await analyze.click()
    await page.waitForFunction(()=>{const s=document.querySelector('[data-testid="jeveration-status"]')?.textContent;return s?.includes('Analysis ready')||s?.includes('Generation failed')},{},{timeout:180000})
    assert.match(await status.innerText(),/Analysis ready/,await page.getByRole('alert').allTextContents())
@@ -159,7 +187,7 @@ try{
   assert.equal(await canvas.evaluate(el=>el.toDataURL('image/png')),last)
   assert(await page.getByRole('button',{name:'Save numerical map (.npy)'}).isVisible())
   console.log('DENSE_ERROR_RETAINED')
-  assert.equal(workers.filter(u=>u.includes('jeveration.worker')).length,editRoot?12:7)
+  assert.equal(workers.filter(u=>u.includes('jeveration.worker')).length,2+(editRoot?expectedEditWorkers:0)+expectedDenseWorkers)
   assert.deepEqual(external,[]);assert.deepEqual(errors,[])
  }
  console.log(JSON.stringify({status:await status.innerText(),hash,workers,external,errors}))

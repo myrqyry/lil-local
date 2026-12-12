@@ -739,3 +739,39 @@ and a dense-output directory containing standalone results/:
 
 Receipts: dense-webgpu.ccLAxF/{smoke.log,verify.log,playground.log,
 results/*.json,ui-*.npy,ui-*.png}. No weights bundled.
+
+## Complete model bundle — 2026-12-11
+
+One folder shared by Sight and lil-local: 35 original base files,
+19 conditional and 20 dense files, with shared vision. The local
+builder verifies every pinned byte size and checksum and creates
+ordinary hard links without copying or downloading weights. Real
+complete-v1 on the Windows drive contains all 74 verified asset
+links (15,236,797,112 logical bytes) and an informational receipt.
+Every asset is a regular file with at least two links. Do not
+modify in place; aliases share inodes. Cross-filesystem and
+unsupported hard-link operations fail rather than copying.
+
+The playground opt-in complete folder picker selects all assets
+in one operation and hides manual per-mode picks. Legacy selection
+still supported. No persistence of file permissions or handles.
+First real test exposed a stale source-file state when switching
+from edit to analysis; fixed by clearing the source when crossing
+text/edit/analysis groups. Switching among modes in the same
+group retains the chosen photo. Changing bundle/manual layout
+clears asset picks. No inference or integrity policy changed.
+
+Builder tests 2/2, local directory/worker tests 8/8; final full
+pnpm verify passed (40.27s). Actual production browser representative
+bundle smoke passed (118.54s including build wait): incomplete
+bundle rejected, manual base selection and switching back verified,
+all eight mode controls usable with appropriate source file and
+one model selection. T2I and style PNGs byte-identical to earlier
+reference, normal NumPy map identical to standalone, actual NumPy
+load verified; all three cancellation cases and invalid image
+retention passed, seven workers, no external requests/uncaught page
+errors. Other generation/analysis modes were not rerun in browser
+in this bundle pass; earlier 599d816 matrix qualified all eight.
+Native isolated libobs full bundle matrix all eight passed, Sight
+331b7cd. Receipts bundle-accept.DDEMWI/{verify-final.log,obs.log,
+final/playground.log,final/ui-normal.npy}. No new weights or push.
