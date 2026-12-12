@@ -1,5 +1,6 @@
 import manifest from './assets.json'
 import conditional from './conditional-assets.json'
+import dense from './dense-assets.json'
 import { checkAbort } from './lifecycle'
 
 export const JEVERATION_MODEL_ID = manifest.repository
@@ -10,8 +11,10 @@ export const jeverationAssetManifest = Object.freeze(manifest.assets.map(a=>Obje
 
 export const jeverationConditionalAssetManifest = Object.freeze(conditional.map(a=>Object.freeze({...a,gitBlobSha1:undefined})))
 
+export const jeverationDenseAssetManifest = Object.freeze(dense.map(a=>Object.freeze({...a,gitBlobSha1:undefined})))
+
 export async function verifiedAsset(read: JeverationAssets, path: string, signal: AbortSignal): Promise<Uint8Array<ArrayBuffer>> {
-  const a=jeverationAssetManifest.find(a=>a.path===path)??jeverationConditionalAssetManifest.find(a=>a.path===path)
+  const a=jeverationAssetManifest.find(a=>a.path===path)??jeverationConditionalAssetManifest.find(a=>a.path===path)??jeverationDenseAssetManifest.find(a=>a.path===path)
   if(!a)throw new Error('Unknown Jeveration asset: '+path)
   checkAbort(signal)
   const raw=await read(path,signal)

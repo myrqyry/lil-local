@@ -1,9 +1,10 @@
 # @lil-local/jeveration
 
-Opt-in local **text-to-image and image conditioning**, fixed 512 × 512 RGB.
-Pinned community INT8 ONNX export plus separately qualified extended
-backbone, quantized Qwen vision tower and source decoder. Browser WebGPU
-requested, sequential graph sessions; not real-time or dense prediction.
+Opt-in local **image generation, image conditioning and scene analysis**.
+Generation is fixed 512 × 512 RGB; dense maps preserve input dimensions.
+Pinned community INT8 ONNX export plus qualified extended backbones,
+quantized Qwen vision tower, source decoder and learned dense heads.
+Browser WebGPU requested, sequential graph sessions; not real-time.
 
 ## Public API
 
@@ -50,7 +51,7 @@ observed. Disposal waits for active work to retire. A graph release error
 poisons the session. Graphs are loaded, executed, read back and released
 one at a time, not retained between generations. The Lil Local playground wraps this API in its own dedicated worker and
 shared workspace admission. Resident-group optimization remains separate work.
-No CPU retry, remote inference, arbitrary sizes,
+No CPU-only retry, remote inference, arbitrary generation sizes,
 negative prompt, CFG or diffusion steps.
 
 The seed is an unsigned 32-bit integer. The upstream browser RNG aliases
@@ -78,7 +79,7 @@ Modes: `style` (style instruction), `hed` (prepared white-on-black
 soft-edge map and caption), `depth` (prepared depth map, bright near,
 and caption), `colorize` (photo; automatically converted to grayscale,
 fixed official instruction; pass an empty prompt). There is no
-automatic map estimation, resize, or dense prediction. The 512-token
+automatic conditioning-map estimation or image resizing. The 512-token
 extended backbone admits 114 instruction tokens including the task
 prefix, plus the template, 256 visual features and 128 decision tokens.
 Oversized instructions reject instead of silently truncating.
@@ -93,6 +94,29 @@ Conditional folders are explicit local assets, not automatically
 acquired from an external service. See the
 [conditional verification record](../../docs/verification/2026-12-11-jeveration-conditional.md)
 for artifact derivation, provenance and tested scope.
+
+## Still-image scene analysis
+
+The same session exposes a separate dense API (no prompt or seed):
+
+```ts
+const map = await session.predictDense({
+  task: 'depth', rgb: sourceRgb, width, height,
+}, { signal: abortController.signal })
+```
+
+Tasks: `seg` (NYU13 class IDs, see exported `NYU13_CLASSES`),
+`depth` (estimated meters) and `normal` (interleaved XYZ).
+`values` is Float32Array at input dimensions (1–2048 each side).
+The caller supplies the 20 assets in `jeverationDenseAssetManifest`
+plus shared vision and original tokenizer/embedding assets through
+the same verified local reader. The exact extended backbone and
+learned query/head weights were qualified in native CUDA and real
+hardware Chromium. Twelve sequential graph sessions, no live
+video or automatic depth/edge extraction. Numeric maps and PNG
+previews can be downloaded in the playground. See the
+[conditional/dense verification record](../../docs/verification/2026-12-11-jeveration-conditional.md)
+for local asset folders, fixtures and limits.
 
 ## Attribution and evidence
 

@@ -638,3 +638,104 @@ under dense-probe.4TDbtF on Windows drive. Reuse exact local weights.
 Next: bounded-memory native dense API and Sight integration, then
 browser qualification. Compare depth vs existing Depth Anything 3
 on intended workloads before recommending replacement.
+
+## Browser learned dense API and playground — 2026-12-11
+
+The learned 1024-token/432-query dense backbone and the four FP32
+query/head graphs from 58e4af7 run in the existing JeverationSession.
+The separate dense manifest pins 20 artifacts (16 backbone and four
+query/head files); reuse the pinned two vision files and original
+embedding/tokenizer. No checkpoint load, weight download or remote
+inference. The reusable API takes a typed task, interleaved RGB8
+and integer width/height (1–2048 per side) and returns a Float32Array
+at the original dimensions: NYU13 labels in [0,12], estimated metric
+depth, or interleaved XYZ unit normals. Official fixed instructions,
+bilinear half-pixel resize with nearest-even rounding to 768x576,
+merge-cell patches, real visual features and learned query projection,
+432-query rotary positions, then the eight extended backbone chunks
+and selected task head. Twelve sequential graph sessions. Shared
+graph executor and exclusive lifecycle with existing generation;
+read-ahead disabled for dense. No implicit CPU-only or cloud retry.
+Cancellation checks graph boundaries and suppresses stale publication;
+does not interrupt an individual GPU operation or CPU resize loop.
+
+Raw head windows are assembled with tent-weighted overlap-add to
+144x192 and interpolated before task conversion. Native-size output
+does not imply native-size model detail. Browser segmentation is
+fixed NYU13, not general-purpose open-vocabulary/person segmentation.
+Depth estimates are not calibrated ground truth.
+
+Actual hardware Chromium standalone acceptance (RTX 2070 SUPER,
+NVIDIA Turing, ORT Web 1.31.1, pinned 384x288 room RGB fixture),
+all twelve graph sessions released for each task:
+
+| Task | Elapsed incl. asset hash / load / run | Mean absolute error vs native | Max absolute error |
+| --- | ---: | ---: | ---: |
+| Segmentation | 42.4006 s | 0 (all 110592 labels exact) | 0 |
+| Depth | 35.6538 s | 2.03786e-6 m | 2.43187e-5 m |
+| Normal | 35.1829 s | 2.08387e-6/component | 6.87838e-5 |
+
+All finite, original dimensions, valid labels, positive depth, unit
+normal vectors. Native comparison is agreement of implementations on
+one fixture, not model accuracy. No external requests or uncaught
+browser errors. Existing ONNX graph cleanup and provider-placement
+warnings remain; WebGPU requested, not exclusive GPU operator proof.
+Three new math tests, 18 Jeveration package tests passed. Standalone
+script pins exact model sizes and hashes and compares outputs to
+previous numerical reference files. Output receipts are retained on
+secondary storage:
+    /media/myrqyry/Windows/meristem-cache/jeveration/dense-webgpu.ccLAxF
+Reproduce with:
+    node scripts/jeveration-dense-browser-smoke.mjs "$CACHE" "$NEW_OUTPUT_DIR"
+
+Playground worker accepts an explicit dense job through the same
+workspace admission/retirement protocol and transfers numeric buffers,
+without a second inference runtime. Folder picks for original model,
+dense backbone, heads and shared vision are explicit; no automatic
+model acquisition, persistent folder handles or symlink traversal
+assumptions. Use the physical local folders:
+    $CACHE/687b4fe9993ade3525b54056708406152333bd27
+    $CACHE/dense-probe.4TDbtF/backbone
+    $CACHE/dense-probe.4TDbtF/official-heads
+    $CACHE/vision-probe.A6qY1H
+Worker accepts opaque PNG/JPEG <=16 MiB, sides <=2048, no prompt or
+seed. Source decode occurs inside the admitted worker. The preview
+uses the same NYU13 palette, per-image near-white depth normalization,
+normal XYZ colors, and nearest aspect fit into 512x512 as Sight.
+Original-size float maps can be saved as NumPy v1.0 little-endian
+Float32, C order, with shape (height,width) or (height,width,3).
+No pickle. Separate PNG saves display preview, not numeric depth.
+Display and export conversion on page are bounded by the input
+dimension limits; max-size performance not measured. Two new directory
+and worker tests, two display/export tests passed. Full pnpm verify
+passed (37.75s), including package compatibility and production build.
+Existing Vite size/dynamic import warnings remain.
+
+Production Chromium acceptance passed (244.06 s total, exit 0),
+with real folder/source selections and 12 actual worker instances:
+eight successful modes, three cancellation retirements, one invalid
+image error. All five existing generation PNGs byte-identical to
+previous production browser outputs; original T2I download exact.
+All three actual dense worker numerical downloads byte-identical to
+standalone browser maps; real Python numpy.load(allow_pickle=False)
+confirmed Float32 dtype and exact shapes/values, including XYZ
+(288,384,3). Aspect-fit 512x512 opaque PNG outputs independently
+checked for black bars and nondegenerate content. Segmentation
+cancellation retains preceding colorization image and publishes no
+map; invalid PNG after normal prediction retains last successful
+preview and numeric download. No external requests or uncaught
+page errors, all 12 workers retired, browser closed. Standalone
+source and all three map previews visually inspected. No max-size
+performance, other hardware, full official-model or ground-truth
+accuracy qualification. Existing dev service HTTP 200; no login
+configuration change, install or push.
+
+Full production reproduction, after pnpm verify, using a new
+edit-output directory containing the previously qualified anime.png
+and a dense-output directory containing standalone results/:
+    JEVERATION_EDIT_CACHE="$CACHE" JEVERATION_EDIT_OUTPUT="$EDIT_OUT" \
+      JEVERATION_DENSE_CACHE="$CACHE" JEVERATION_DENSE_OUTPUT="$DENSE_OUT" \
+      node scripts/jeveration-playground-browser-smoke.mjs "$MODEL" "$CACHE/first-image-42.png"
+
+Receipts: dense-webgpu.ccLAxF/{smoke.log,verify.log,playground.log,
+results/*.json,ui-*.npy,ui-*.png}. No weights bundled.

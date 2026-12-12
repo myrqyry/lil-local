@@ -5,6 +5,7 @@ import { Tokenizer } from '@huggingface/tokenizers'
 import { verifiedAsset, JEVERATION_MODEL_REVISION, type JeverationAssets } from './assets'
 import { checkAbort, ExclusiveGeneration } from './lifecycle'
 import { editTexts,conditionRgb,patchifyRgb,sourceIds,sourcePositions,type JeverationEdit } from './conditional'
+import {denseSpec,densePatches,denseIds,densePositions,assembleDense,convertDense,type JeverationDenseRequest,type JeverationDenseResult} from './dense'
 import { GraphAssetReader } from './prefetch'
 import { Rng, randomState, gumbel, sampleCodes, N_CODES, CODE_DIM, HIDDEN, CLIP_LEN } from './sampling'
 
@@ -58,38 +59,7 @@ export class JeverationSession {
       const graphReader=new GraphAssetReader(bytes,!edit&&this.options.prefetchBackbone===true)
       try {
         const json=async(path:string)=>JSON.parse(new TextDecoder().decode(await bytes(path)))
-        const T=(data:Float32Array,dims:number[])=>new ort.Tensor('float32',data,dims)
-        const I=(data:BigInt64Array,dims:number[])=>new ort.Tensor('int64',data,dims)
-        const run=async(name:string,inputs:Record<string,Ort.Tensor>,output:string,length:number)=>{
-          let session:Ort.InferenceSession|undefined,outputs:Ort.InferenceSession.ReturnType|undefined
-          try {
-            checkAbort(signal);options.progress?.({graph:name,phase:'loading'})
-            const inline=name==='conditional/decoder/source_decoder_fp16.onnx'
-            const {graph,data}=inline?{graph:await bytes(name),data:undefined}:await graphReader.read(name)
-            checkAbort(signal)
-            graphReader.prefetch(name)
-            session=await ort.InferenceSession.create(graph,{executionProviders:['webgpu'],graphOptimizationLevel:'all',
-              ...(data?{externalData:[{path:name.split('/').pop()+'_data',data}]}:{})})
-            checkAbort(signal);options.progress?.({graph:name,phase:'running'})
-            outputs=await session.run(inputs)
-            checkAbort(signal)
-            const tensor=outputs[output]??(output==='hidden_out'?outputs.hidden:undefined)
-            if(!tensor)throw new Error('Missing Jeveration output: '+output)
-            return float(tensor,length)
-          } finally {
-            // No concurrent run or next graph until native release settles.
-            try {
-              for(const t of Object.values(outputs??{}))t.dispose()
-              for(const t of Object.values(inputs))t.dispose()
-            } finally {
-              if(session){
-                try { await session.release() }
-                catch(error){this.cleanupFailure=error;throw error}
-                options.progress?.({graph:name,phase:'released'})
-              }
-            }
-          }
-        }
+        const {T,I,run}=this.graphRuntime(ort,bytes,graphReader,signal,options.progress)
         const tpl=await json('assets/prompt_template.json'),sampling=await json('assets/sampling.json')
         const codebook=floats(await bytes('assets/codebook_std.bin')),mask=floats(await bytes('assets/mask_emb.bin'))
         const qwen=new Tokenizer(await json('tokenizer/qwen/tokenizer.json'),await json('tokenizer/qwen/tokenizer_config.json'))
@@ -123,6 +93,73 @@ export class JeverationSession {
         for(let c=0;c<3;c++)for(let i=0;i<hw;i++)rgb[i*3+c]=Math.round(Math.min(1,Math.max(0,image[c*hw+i]))*255)
         return {rgb,codes,width:512,height:512,seed,elapsedMs:performance.now()-started,modelRevision:JEVERATION_MODEL_REVISION,requestedBackend:'webgpu'}
       } finally { await graphReader.drain() }
+    },options.signal)
+  }
+
+  private graphRuntime(ort:typeof Ort,bytes:(path:string)=>Promise<Uint8Array<ArrayBuffer>>,graphReader:GraphAssetReader,signal:AbortSignal,progress?: (p:JeverationProgress)=>void){
+        const T=(data:Float32Array,dims:number[])=>new ort.Tensor('float32',data,dims)
+        const I=(data:BigInt64Array,dims:number[])=>new ort.Tensor('int64',data,dims)
+        const run=async(name:string,inputs:Record<string,Ort.Tensor>,output:string,length:number)=>{
+          let session:Ort.InferenceSession|undefined,outputs:Ort.InferenceSession.ReturnType|undefined
+          try {
+            checkAbort(signal);progress?.({graph:name,phase:'loading'})
+            const inline=name==='conditional/decoder/source_decoder_fp16.onnx'||name.startsWith('dense/heads/')
+            const {graph,data}=inline?{graph:await bytes(name),data:undefined}:await graphReader.read(name)
+            checkAbort(signal)
+            graphReader.prefetch(name)
+            session=await ort.InferenceSession.create(graph,{executionProviders:['webgpu'],graphOptimizationLevel:'all',
+              ...(data?{externalData:[{path:name.split('/').pop()+'_data',data}]}:{})})
+            checkAbort(signal);progress?.({graph:name,phase:'running'})
+            outputs=await session.run(inputs)
+            checkAbort(signal)
+            const tensor=outputs[output]??(output==='hidden_out'?outputs.hidden:undefined)
+            if(!tensor)throw new Error('Missing Jeveration output: '+output)
+            return float(tensor,length)
+          } finally {
+            // No concurrent run or next graph until native release settles.
+            try {
+              for(const t of Object.values(outputs??{}))t.dispose()
+              for(const t of Object.values(inputs))t.dispose()
+            } finally {
+              if(session){
+                try { await session.release() }
+                catch(error){this.cleanupFailure=error;throw error}
+                progress?.({graph:name,phase:'released'})
+              }
+            }
+          }
+        }
+    return {T,I,run}
+  }
+
+  predictDense(request:JeverationDenseRequest, options:{signal?:AbortSignal;progress?:(p:JeverationProgress)=>void}={}):Promise<JeverationDenseResult>{
+    return this.lifecycle.run(async signal=>{
+      if(this.cleanupFailure)throw Error('Previous Jeveration graph release failed; retire runtime')
+      const {task,width,height}=request,spec=denseSpec(task),started=performance.now()
+      const patches=densePatches(request.rgb,width,height)
+      const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
+      if(!adapter||adapter.info.isFallbackAdapter||!adapter.features.has('shader-f16'))throw Error('Hardware WebGPU shader-f16 required')
+      checkAbort(signal)
+      const ort=this.options.ort??await import('onnxruntime-web/webgpu')
+      const bytes=(path:string)=>verifiedAsset(this.options.assets,path,signal)
+      const reader=new GraphAssetReader(bytes,false)
+      const {T,I,run}=this.graphRuntime(ort,bytes,reader,signal,options.progress)
+      try{
+        const json=async(path:string)=>JSON.parse(new TextDecoder().decode(await bytes(path)))
+        const qwen=new Tokenizer(await json('tokenizer/qwen/tokenizer.json'),await json('tokenizer/qwen/tokenizer_config.json'))
+        const ids=denseIds(qwen.encode(spec.instruction,{add_special_tokens:false}).ids)
+        const vision=await run('conditional/vision/vision_encoder_q4.onnx',{pixel_values:T(patches,[1728,1536]),image_grid_thw:I(BigInt64Array.of(1n,36n,48n),[1,3])},'image_features',432*HIDDEN)
+        const q=await run('dense/heads/queries.onnx',{vision:T(vision,[1,432,HIDDEN])},'queries',432*HIDDEN)
+        const emb=await run('embed_tokens_q4f16.onnx',{input_ids:I(BigInt64Array.from(ids.map(BigInt)),[1,ids.length])},'inputs_embeds',ids.length*HIDDEN)
+        const length=ids.length+864,pos=densePositions(ids.length)
+        let hidden=new Float32Array(length*HIDDEN)
+        hidden.set(emb.subarray(0,4*HIDDEN));hidden.set(vision,4*HIDDEN);hidden.set(emb.subarray(4*HIDDEN),436*HIDDEN);hidden.set(q,(length-432)*HIDDEN)
+        for(let i=0;i<8;i++)hidden=await run('dense/backbone/backbone_int8/chunk_'+i+'.onnx',{hidden_in:T(hidden,[1,length,HIDDEN]),position_ids:I(pos,[3,1,length])},'hidden_out',(i===7?432:length)*HIDDEN)
+        const windows=await run('dense/heads/'+task+'.onnx',{hidden:T(hidden,[1,432,HIDDEN])},'windows',432*256*spec.channels)
+        const values=convertDense(task,assembleDense(windows,spec.channels,width,height),width,height)
+        checkAbort(signal)
+        return {task,values,width,height,channels:task==='normal'?3:1,elapsedMs:performance.now()-started,modelRevision:JEVERATION_MODEL_REVISION,requestedBackend:'webgpu'}
+      }finally{await reader.drain()}
     },options.signal)
   }
 

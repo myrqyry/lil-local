@@ -1,6 +1,6 @@
-import {JeverationSession,type JeverationResult,type JeverationEdit} from '@lil-local/jeveration'
+import {JeverationSession,type JeverationDenseRequest,type JeverationEdit} from '@lil-local/jeveration'
 import * as ort from 'onnxruntime-web/webgpu'
-import type {LocalJeverationFile,JeverationWorkerMessage} from './jeverationLocal'
+import type {LocalJeverationFile,JeverationWorkerMessage,JeverationJobResult} from './jeverationLocal'
 let active:AbortController|undefined
 let used=false
 const send=(message:JeverationWorkerMessage,transfer:Transferable[]=[])=>self.postMessage(message,{transfer})
@@ -10,7 +10,7 @@ self.onmessage=async({data})=>{
  used=true
  const controller=new AbortController()
  active=controller
- let session:JeverationSession|undefined,result:JeverationResult|undefined,error:unknown
+ let session:JeverationSession|undefined,result:JeverationJobResult|undefined,error:unknown
  try{
   const files=new Map<string,File>((data.files as LocalJeverationFile[]).map(({path,file})=>[path,file]))
   ort.env.wasm.wasmPaths=data.wasmBase
@@ -25,29 +25,34 @@ self.onmessage=async({data})=>{
    return bytes
   }})
   let edit:JeverationEdit|undefined
-  if(data.edit){
-   const file=data.edit.image as File
+  let dense:JeverationDenseRequest|undefined
+  if(data.edit&&data.dense)throw Error('Conflicting Jeveration modes')
+  if(data.edit||data.dense){
+   const file=(data.dense??data.edit).image as File
    if(file.size<=0||file.size>16*1024*1024||!['image/png','image/jpeg'].includes(file.type))throw Error('Choose a PNG/JPEG image up to 16 MiB')
    const bitmap=await createImageBitmap(file,{imageOrientation:'none',colorSpaceConversion:'none',premultiplyAlpha:'none'})
    try{
     controller.signal.throwIfAborted()
-    if(bitmap.width!==512||bitmap.height!==512)throw Error('Choose an exact 512 × 512 image')
-    const canvas=new OffscreenCanvas(512,512),ctx=canvas.getContext('2d')
+    const width=bitmap.width,height=bitmap.height
+    if(data.dense?width<1||height<1||width>2048||height>2048:width!==512||height!==512)throw Error(data.dense?'Choose an image up to 2048 × 2048':'Choose an exact 512 × 512 image')
+    const canvas=new OffscreenCanvas(width,height),ctx=canvas.getContext('2d')
     if(!ctx)throw Error('Image decoding canvas unavailable')
     ctx.drawImage(bitmap,0,0)
-    const rgba=ctx.getImageData(0,0,512,512).data,rgb=new Uint8Array(512*512*3)
-    for(let i=0;i<512*512;i++){
+    const rgba=ctx.getImageData(0,0,width,height).data,rgb=new Uint8Array(width*height*3)
+    for(let i=0;i<width*height;i++){
      if(rgba[4*i+3]!==255)throw Error('Choose an opaque RGB image')
      rgb.set(rgba.subarray(4*i,4*i+3),3*i)
     }
-    edit={mode:data.edit.mode,rgb}
+    if(data.dense)dense={task:data.dense.task,rgb,width,height}
+    else edit={mode:data.edit.mode,rgb}
    }finally{bitmap.close()}
   }
-  result=await session.generate(data.prompt,data.seed,{edit,signal:controller.signal,progress:progress=>send({kind:'progress',progress})})
+  const options={signal:controller.signal,progress:(progress:import('@lil-local/jeveration').JeverationProgress)=>send({kind:'progress',progress})}
+  result=dense?await session.predictDense(dense,options):await session.generate(data.prompt,data.seed,{...options,edit})
  }catch(e){error=e}
  try{await session?.dispose()}catch(e){send({kind:'done',outcome:'cleanup-error',message:String(e)});return}
  active=undefined
  if(error&&!(error instanceof DOMException&&error.name==='AbortError'))send({kind:'done',outcome:'error',message:String(error)})
  else if(controller.signal.aborted||!result)send({kind:'done',outcome:'cancelled'})
- else send({kind:'done',outcome:'success',result},[result.rgb.buffer as ArrayBuffer,result.codes.buffer as ArrayBuffer])
+ else send({kind:'done',outcome:'success',result},'values' in result?[result.values.buffer as ArrayBuffer]:[result.rgb.buffer as ArrayBuffer,result.codes.buffer as ArrayBuffer])
 }

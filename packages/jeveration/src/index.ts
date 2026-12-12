@@ -5,3 +5,7 @@ export type { JeverationAssets } from './assets'
 
 export type {JeverationEdit,JeverationEditMode} from './conditional'
 export {jeverationConditionalAssetManifest} from './assets'
+
+export type {JeverationDenseTask,JeverationDenseRequest,JeverationDenseResult} from './dense'
+export {NYU13_CLASSES} from './dense'
+export {jeverationDenseAssetManifest} from './assets'

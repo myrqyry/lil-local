@@ -1,8 +1,9 @@
-import {jeverationAssetManifest,jeverationConditionalAssetManifest,type JeverationEditMode,type JeverationResult,type JeverationProgress} from '@lil-local/jeveration'
+import {jeverationAssetManifest,jeverationConditionalAssetManifest,jeverationDenseAssetManifest,type JeverationDenseTask,type JeverationDenseResult,type JeverationEditMode,type JeverationResult,type JeverationProgress} from '@lil-local/jeveration'
 import {workspaceAdmission,type WorkspaceAdmission} from '../workspaceAdmission'
 export type LocalJeverationFile={path:string;file:File}
 export type JeverationWorkerPort=Pick<Worker,'onmessage'|'onerror'|'onmessageerror'|'postMessage'|'terminate'>
-export type JeverationWorkerMessage={kind:'progress';progress:JeverationProgress}|{kind:'done';outcome:'success';result:JeverationResult}|{kind:'done';outcome:'cancelled'}|{kind:'done';outcome:'error'|'cleanup-error';message:string}
+export type JeverationJobResult=JeverationResult|JeverationDenseResult
+export type JeverationWorkerMessage={kind:'progress';progress:JeverationProgress}|{kind:'done';outcome:'success';result:JeverationJobResult}|{kind:'done';outcome:'cancelled'}|{kind:'done';outcome:'error'|'cleanup-error';message:string}
 type AssetSpec={path:string;bytes:number}
 function selectFiles(files:Iterable<File>,manifest:readonly AssetSpec[],prefix=''):LocalJeverationFile[]{
  const expected=new Map(manifest.map(a=>[a.path,a]))
@@ -29,10 +30,20 @@ export function selectConditionalFiles(part:ConditionalPart,files:Iterable<File>
  const prefix='conditional/'+part+'/'
  return selectFiles(files,jeverationConditionalAssetManifest.filter(a=>a.path.startsWith(prefix)),prefix)
 }
-export async function runJeverationJob(options:{
+export type DensePart='backbone'|'heads'
+export function selectDenseFiles(part:DensePart,files:Iterable<File>):LocalJeverationFile[]{
+ const prefix='dense/'+part+'/'
+ return selectFiles(files,jeverationDenseAssetManifest.filter(a=>a.path.startsWith(prefix)),prefix)
+}
+type JobOptions={
  files:LocalJeverationFile[];prompt:string;seed:number;wasmBase:string;signal?:AbortSignal;edit?:{mode:JeverationEditMode;image:File};
  progress?:(p:JeverationProgress)=>void;admission?:WorkspaceAdmission;createWorker?:()=>JeverationWorkerPort
-}):Promise<JeverationResult>{
+ dense?:{task:JeverationDenseTask;image:File}
+}
+export function runJeverationJob(options:JobOptions&{dense:{task:JeverationDenseTask;image:File}}):Promise<JeverationDenseResult>
+export function runJeverationJob(options:JobOptions&{dense?:undefined}):Promise<JeverationResult>
+export function runJeverationJob(options:JobOptions):Promise<JeverationJobResult>
+export async function runJeverationJob(options:JobOptions):Promise<JeverationJobResult>{
  const {signal}=options
  const lease=await (options.admission??workspaceAdmission).acquire('Jeveration',signal)
  let worker:JeverationWorkerPort|undefined,cleanupError:Error|undefined
@@ -41,7 +52,7 @@ export async function runJeverationJob(options:{
   signal?.throwIfAborted()
   worker=options.createWorker?.()??new Worker(new URL('./jeveration.worker.ts',import.meta.url),{type:'module'})
   const w=worker
-  const result=await new Promise<JeverationResult>((resolve,reject)=>{
+  const result=await new Promise<JeverationJobResult>((resolve,reject)=>{
    let settled=false
    const finish=(fn:()=>void)=>{if(settled)return;settled=true;clearTimeout(timeout);fn()}
    const fail=(error:Error)=>finish(()=>{cleanupError=error;reject(error)})
@@ -55,7 +66,7 @@ export async function runJeverationJob(options:{
     finish(()=>{
      if(data.outcome==='error')reject(Error(data.message))
      else if(data.outcome==='cancelled'||signal?.aborted)reject(new DOMException('Generation cancelled','AbortError'))
-     else if(data.outcome==='success')resolve(data.result)
+     else if(data.outcome==='success'){if(!!options.dense!==('values' in data.result))reject(Error('Wrong Jeveration result kind'));else resolve(data.result)}
      else reject(Error('Invalid Jeveration outcome'))
     })
    }
@@ -63,7 +74,7 @@ export async function runJeverationJob(options:{
    w.onmessageerror=()=>fail(Error('Jeveration worker message failed'))
    signal?.addEventListener('abort',abort,{once:true})
    try{
-    w.postMessage({kind:'generate',files:options.files,prompt:options.prompt,seed:options.seed,wasmBase:options.wasmBase,edit:options.edit})
+    w.postMessage({kind:'generate',files:options.files,prompt:options.prompt,seed:options.seed,wasmBase:options.wasmBase,edit:options.edit,dense:options.dense})
     if(signal?.aborted)abort()
    }catch(e){fail(Error(String(e)))}
   })

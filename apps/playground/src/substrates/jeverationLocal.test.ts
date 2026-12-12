@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { selectJeverationFiles, selectConditionalFiles, runJeverationJob, type JeverationWorkerPort } from './jeverationLocal'
-import { jeverationAssetManifest,jeverationConditionalAssetManifest } from '@lil-local/jeveration'
+import { selectJeverationFiles, selectConditionalFiles, selectDenseFiles, runJeverationJob, type JeverationWorkerPort } from './jeverationLocal'
+import { jeverationAssetManifest,jeverationConditionalAssetManifest,jeverationDenseAssetManifest } from '@lil-local/jeveration'
 import { WorkspaceAdmission } from '../workspaceAdmission'
 
 const fixture=()=>jeverationAssetManifest.map(a=>({name:a.path.split('/').pop(),webkitRelativePath:'model/'+a.path,size:a.bytes} as File))
@@ -60,4 +60,25 @@ it('selects each conditional root without reading or confusing original weights'
   expect(selectConditionalFiles(part,files)).toEqual(assets.map((a,i)=>({path:a.path,file:files[i]})))
   expect(()=>selectConditionalFiles(part,files.slice(1))).toThrow(/Missing/)
  }
+})
+
+it('keeps the extended dense backbone separate from image generation weights',()=>{
+ for(const part of ['backbone','heads'] as const){
+  const prefix='dense/'+part+'/'
+  const assets=jeverationDenseAssetManifest.filter(a=>a.path.startsWith(prefix))
+  const files=assets.map(a=>({webkitRelativePath:'root/'+a.path.slice(prefix.length),size:a.bytes} as File))
+  expect(selectDenseFiles(part,files)).toEqual(assets.map((a,i)=>({path:a.path,file:files[i]})))
+  expect(()=>selectDenseFiles(part,files.slice(1))).toThrow(/Missing/)
+ }
+})
+it('returns numerical maps through the same admitted worker',async()=>{
+ const admission=new WorkspaceAdmission(),f=fake()
+ const dense={task:'depth' as const,image:{} as File}
+ const pending=runJeverationJob({files:[],prompt:'',seed:42,wasmBase:'/ort/',dense,admission,createWorker:()=>f.worker})
+ await Promise.resolve();await Promise.resolve()
+ expect(f.sent).toContainEqual(expect.objectContaining({kind:'generate',dense}))
+ const result={task:'depth',values:Float32Array.of(2),width:1,height:1,channels:1,elapsedMs:1,modelRevision:'test',requestedBackend:'webgpu'}
+ f.emit({kind:'done',outcome:'success',result})
+ expect(await pending).toEqual(result)
+ expect(f.terminated()).toBe(true)
 })

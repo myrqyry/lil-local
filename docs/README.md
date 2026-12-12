@@ -63,7 +63,7 @@ and [Depth package](../packages/depth-estimation/README.md).
 ## Other recently qualified or candidate capabilities
 
 - [Jeveration ONNX candidate](verification/2026-12-10-jeveration-candidate.md) — reusable browser package and worker; standalone native CUDA image qualification (~4.5 s on RTX 2070 SUPER)
-- [Jeveration conditional generation](verification/2026-12-11-jeveration-conditional.md) — native-derived model assets and all five local browser generation modes, real Chromium acceptance
+- [Jeveration conditional generation](verification/2026-12-11-jeveration-conditional.md) — native-derived model assets, five generation and three scene-analysis modes, real Chromium acceptance
 
 - [Audio/YAMNet/ASR substrate](verification/2026-11-04-mediapipe-audio-substrate.md)
   and [MediaPipe TTS session](verification/2026-11-06-mediapipe-tts-consumer-session.md)

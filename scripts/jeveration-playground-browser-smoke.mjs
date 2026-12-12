@@ -7,6 +7,8 @@ import {createHash} from 'node:crypto'
 
 const directory=process.argv[2]
 const editRoot=process.env.JEVERATION_EDIT_CACHE,outputRoot=process.env.JEVERATION_EDIT_OUTPUT
+const denseRoot=process.env.JEVERATION_DENSE_CACHE,denseOutput=process.env.JEVERATION_DENSE_OUTPUT
+assert(!denseRoot||denseOutput,'Dense smoke requires output directory')
 assert(!editRoot||outputRoot,'Conditional smoke requires output directory')
 assert(directory,'Provide the pinned local model directory')
 const server=await preview({root:resolve('apps/playground'),configFile:false,preview:{host:'127.0.0.1',port:0,strictPort:true}})
@@ -100,6 +102,64 @@ try{
    }
   }
   assert.equal(workers.filter(u=>u.includes('jeveration.worker')).length,7)
+  assert.deepEqual(external,[]);assert.deepEqual(errors,[])
+ }
+ if(denseRoot){
+  const mode=page.getByLabel('Jeveration generation mode')
+  await mode.selectOption('analyze_seg')
+  const analyze=page.getByRole('button',{name:'Analyze image locally'})
+  assert(await analyze.isDisabled())
+  assert.equal(await page.getByLabel('Jeveration seed').count(),0)
+  assert.equal(await page.getByLabel('Jeveration prompt').count(),0)
+  const fixtures=resolve(denseRoot,'dense-probe.4TDbtF')
+  await page.getByLabel('Jeveration dense backbone').setInputFiles(resolve(fixtures,'backbone'))
+  await page.getByLabel('Jeveration dense heads').setInputFiles(resolve(fixtures,'official-heads'))
+  await page.getByLabel('Jeveration conditional vision').setInputFiles(resolve(denseRoot,'vision-probe.A6qY1H'))
+  await page.getByLabel('Jeveration source image').setInputFiles(resolve(fixtures,'room_1.png'))
+  assert(await analyze.isEnabled())
+  const previous=await canvas.evaluate(el=>el.toDataURL('image/png'))
+  await analyze.click()
+  await page.waitForFunction(()=>document.querySelector('[data-testid="jeveration-status"]')?.textContent?.includes('running · dense/backbone/'),{},{timeout:90000})
+  await page.getByRole('button',{name:'Cancel generation'}).click()
+  await page.waitForFunction(()=>document.querySelector('[data-testid="jeveration-status"]')?.textContent?.includes('Cancelled · worker retired'),{},{timeout:90000})
+  assert.equal(await canvas.evaluate(el=>el.toDataURL('image/png')),previous)
+  assert.equal(await page.getByRole('button',{name:'Save numerical map (.npy)'}).count(),0)
+  console.log('DENSE_CANCEL_RETAINED')
+  for(const task of ['seg','depth','normal']){
+   await mode.selectOption('analyze_'+task)
+   await analyze.click()
+   await page.waitForFunction(()=>{const s=document.querySelector('[data-testid="jeveration-status"]')?.textContent;return s?.includes('Analysis ready')||s?.includes('Generation failed')},{},{timeout:180000})
+   assert.match(await status.innerText(),/Analysis ready/,await page.getByRole('alert').allTextContents())
+   assert.equal(await page.getByLabel('Graph progress').getAttribute('value'),'12')
+   const download=page.waitForEvent('download')
+   await page.getByRole('button',{name:'Save numerical map (.npy)'}).click()
+   const saved=await download
+   assert.equal(saved.suggestedFilename(),'jeveration-'+task+'.npy')
+   const bytes=readFileSync(await saved.path()),headerLength=bytes.readUInt16LE(8)
+   assert.equal(bytes.subarray(0,8).toString('hex'),'934e554d50590100')
+   const header=bytes.subarray(10,10+headerLength).toString('ascii')
+   assert(header.includes(task==='normal'?"'shape': (288, 384, 3)":"'shape': (288, 384)"))
+   const raw=bytes.subarray(10+headerLength),ref=readFileSync(resolve(denseOutput,'results',task+'.f32'))
+   assert.equal(raw.length,ref.length)
+   let max=0,changed=0
+   for(let i=0;i<raw.length;i+=4){
+    const delta=Math.abs(raw.readFloatLE(i)-ref.readFloatLE(i))
+    assert(Number.isFinite(delta));max=Math.max(max,delta);changed+=Number(delta!==0)
+   }
+   assert(max<=(task==='seg'?0:.0001),'Standalone vs worker map mismatch')
+   writeFileSync(resolve(denseOutput,'ui-'+task+'.npy'),bytes,{flag:'wx'})
+   writeFileSync(resolve(denseOutput,'ui-'+task+'.png'),Buffer.from(await canvas.evaluate(el=>el.toDataURL('image/png').split(',')[1]),'base64'),{flag:'wx'})
+   console.log('DENSE_UI_OK',task,JSON.stringify({maxAbsError:max,changed,bytes:raw.length}))
+  }
+  // Error after a successful analysis must not replace its displayed map.
+  const last=await canvas.evaluate(el=>el.toDataURL('image/png'))
+  await page.getByLabel('Jeveration source image').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('not an image')})
+  await analyze.click()
+  await page.waitForFunction(()=>document.querySelector('[data-testid="jeveration-status"]')?.textContent?.includes('Generation failed'),{},{timeout:90000})
+  assert.equal(await canvas.evaluate(el=>el.toDataURL('image/png')),last)
+  assert(await page.getByRole('button',{name:'Save numerical map (.npy)'}).isVisible())
+  console.log('DENSE_ERROR_RETAINED')
+  assert.equal(workers.filter(u=>u.includes('jeveration.worker')).length,editRoot?12:7)
   assert.deepEqual(external,[]);assert.deepEqual(errors,[])
  }
  console.log(JSON.stringify({status:await status.innerText(),hash,workers,external,errors}))
