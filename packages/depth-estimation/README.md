@@ -73,3 +73,18 @@ is automatically connected.
 Use `pnpm test:controlnet-models:browser` from the root to repeat the local
 browser proof. The [package policy](../../docs/package-revision-policy.md)
 applies to downstream SHA-pinned Git consumers.
+
+## DA3 portrait LiteRT and downstream GPU evidence
+
+On December 11, 2026, Veyax exercised the existing shared DA3 pipeline through
+its browser hook on an NVIDIA Turing WebGPU adapter. A version mismatch between
+the host's bundled WASM and LiteRT.js 2.6.0 was corrected in the host.
+The model then ran but exposed a GPU-resident output; the pipeline now uses
+managed asynchronous readback before normalizing and deleting tensors.
+A 504×896 portrait crop of a public reference photo returned 451,584 finite
+relative-depth values spanning 0–1 (373.4 ms including preprocessing and
+readback). The same host qualified DA2 FP16/WebGPU on a 640×640 photograph
+(268.9–595.7 ms across two runs). Both used checksum-verified pinned model
+bytes and a non-fallback NVIDIA adapter. These are single-image downstream
+observations, not universal browser support, full-GPU node placement,
+metric depth, or real-time streaming qualification.

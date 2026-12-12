@@ -127,8 +127,13 @@ export class DepthEstimationPipeline
         }
 
         const rawDepth = new Float32Array(
-          this.runtime.readTensor<Float32Array>(outputs[0]),
+          await this.runtime.readTensorAsync<Float32Array>(outputs[0]),
         );
+        if (signal?.aborted) {
+          throw new InferenceError('CANCELLED', 'Depth inference cancelled', {
+            stage: 'postprocess',
+          });
+        }
         const info = this.runtime.getModelInfo(this.modelUrl, this.modelOptions);
 
         const frame = createDepthFrame(
