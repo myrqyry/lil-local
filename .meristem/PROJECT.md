@@ -172,3 +172,7 @@ has been shown to fail for the right reason.
 - **Unqualified, not active work:** FP16/WebGPU and Android depth performance,
   and the full tensor viewer/perturbation lab are not implicitly scheduled
   merely because they are technically possible.
+
+## Optional local pixel-grid restoration (2026-12-13)
+
+Jeveration playground now includes an opt-in Real-PixelArt CPU worker (pinned MIT JS core, d614aee6dfe868db23f701ad0b02d6f20b7c1188), automatic or explicit-size still-image recovery and independent PNG preview/export. Uploaded still images work without a model; generated RGB can be selected, not numeric scene maps. Exact Nib sprite browser restoration and local download passed, no external requests; full pnpm verify passed. Real generation-to-restoration and animation UI remain unqualified. See docs/verification/2026-12-13-pixel-restoration.md.

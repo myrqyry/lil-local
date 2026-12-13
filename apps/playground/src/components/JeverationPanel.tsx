@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react'
 import {JEVERATION_MODEL_BYTES,JEVERATION_MODEL_ID,JEVERATION_MODEL_REVISION,NYU13_CLASSES,type JeverationDenseTask,type JeverationEditMode} from '@lil-local/jeveration'
 import {selectJeverationFiles,selectJeverationBundle,selectConditionalFiles,selectDenseFiles,runJeverationJob,type LocalJeverationFile,type ConditionalPart,type DensePart,type JeverationJobResult} from '../substrates/jeverationLocal'
 
+import {PixelRestorePanel} from './PixelRestorePanel'
 import {densePreview,denseNpy,densePalette} from '../substrates/jeverationDenseView'
 
 type Mode='text'|JeverationEditMode|'analyze_seg'|'analyze_depth'|'analyze_normal'
@@ -141,5 +142,6 @@ export function JeverationPanel(_props:{initialPreset?:string}){
 </>:<div className="aspect-square rounded-xl border border-outline-variant bg-surface-container grid place-items-center text-sm text-on-surface-variant">Generated image preview</div>}
    </div>
   </div>
+  <PixelRestorePanel generated={result&&!('values' in result)?result:undefined} disabled={busy}/>
  </div>
 }
