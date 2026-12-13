@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { VisionExperimentWorkbench } from './VisionExperimentWorkbench'
+import { DepthScenePanel } from './DepthScenePanel'
 import {appendExperiment, createVisionExperiment, type VisionExperiment} from './visionExperiments'
 import { BrowserSubstrateRunner, type BrowserSubstrate, type DepthFrame } from '@lil-local/inference-core'
 import {createDepthAnythingV2Substrate} from '@lil-local/depth-estimation'
@@ -46,6 +47,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
   const [status, setStatus] = useState('Camera off')
   const [error, setError] = useState('')
   const [result, setResult] = useState<VisionOutput | null>(null)
+  const [stillDepth, setStillDepth] = useState<{depth:DepthFrame;image:ImageData}|null>(null)
   const [experiments, setExperiments] = useState<VisionExperiment[]>([])
   const [experimentWarning, setExperimentWarning] = useState('')
 
@@ -68,6 +70,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
       setRunning(false)
       setStatus('Camera off')
       setResult(null)
+      setStillDepth(null)
     }
   }
 
@@ -198,6 +201,18 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
       setImageDimensions({width: bitmap.width, height: bitmap.height})
       setResult(output)
       setStatus('Image analyzed locally')
+      if(output.kind==='depth'){
+        try{
+          const full=document.createElement('canvas')
+          full.width=bitmap.width;full.height=bitmap.height
+          const ctx=full.getContext('2d')
+          if(!ctx)throw new Error('Source pixel context unavailable')
+          ctx.drawImage(bitmap,0,0)
+          setStillDepth({depth:output,image:ctx.getImageData(0,0,full.width,full.height)})
+        }catch(issue){
+          setExperimentWarning('Depth inference succeeded; 3D source capture unavailable: '+String(issue))
+        }
+      }
       // The record is separate from model success: inability to capture a
       // thumbnail never turns completed inference into a failed inference.
       try {
@@ -445,6 +460,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
             setImageFile(event.target.files?.[0] ?? null)
             setImageDimensions(null)
             setResult(null)
+            setStillDepth(null)
           }}
           className="mt-2 block w-full text-sm" />
       </label>
@@ -557,6 +573,7 @@ export function MediaPipeVisionPanel({initialPreset}: {initialPreset?:string} = 
           ? 'Person foreground confidence mask' : 'Depth grayscale conditioning map'}
           className="aspect-[4/3] w-full rounded-xl bg-black object-contain" />
       </div>}
+      {stillDepth && result===stillDepth.depth && !running && <DepthScenePanel depth={stillDepth.depth} image={stillDepth.image}/>}
       {result && <div aria-label="Vision detections" className="space-y-2">
         <p className="text-sm font-semibold">{result ? result.kind === 'person-mask' ? result.width + ' × ' + result.height + ' foreground probabilities' : result.kind === 'depth' ? result.width + ' × ' + result.height + ' relative depth · ' + result.backend + ' · ' + Math.round(result.inferenceMs ?? 0) + ' ms' : summary.length + (result.kind === 'image-classifications' ? ' classification heads' : result.kind === 'semantic-segmentation' ? ' semantic classes' : ' detected') : 'No inference results'}</p>
         {summary.map(item => (

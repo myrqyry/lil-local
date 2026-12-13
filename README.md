@@ -86,6 +86,14 @@ docs/verification/2026-11-04-mediapipe-language-detection.md).
 
 ### Live Vision — reusable browser conditioning models
 
+**Depth Scene:** after a still-image Depth Anything V2 analysis, choose
+the relative depth ordering and build an interactive colored 3D surface.
+Orbit, zoom, inspect points or triangles, and export a self-contained GLB
+for downstream 3D tools. Uses the exact source/depth pair without additional
+inference. The geometry is single-view and nonmetric, not a generated
+full world. [Guide and verified Image Blaster import](docs/verification/2026-12-12-depth-scene.md).
+
+
 The **Live Vision** playground reuses Lil Local's existing opt-in webcam,
 still-image input, model selection, bounded frame scheduling, and cleanup.
 It was not replaced by a copied ControlNet Live app.
