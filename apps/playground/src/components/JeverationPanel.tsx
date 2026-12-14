@@ -1,4 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
+import {jeverationDownloadPlan} from '../catalogDownload'
+import {catalogDownloadStatus} from '../modelStorage'
 import {JEVERATION_MODEL_BYTES,JEVERATION_MODEL_ID,JEVERATION_MODEL_REVISION,NYU13_CLASSES,type JeverationDenseTask,type JeverationEditMode} from '@lil-local/jeveration'
 import {selectJeverationFiles,selectJeverationBundle,selectConditionalFiles,selectDenseFiles,runJeverationJob,type LocalJeverationFile,type ConditionalPart,type DensePart,type JeverationJobResult} from '../substrates/jeverationLocal'
 
@@ -9,6 +11,8 @@ type Mode='text'|JeverationEditMode|'analyze_seg'|'analyze_depth'|'analyze_norma
 const modeGroup=(mode:Mode)=>mode==='text'?'text':mode.startsWith('analyze_')?'analysis':'edit'
 const defaultPrompt='a small red cabin beside a turquoise lake, mountains and pine trees, digital illustration'
 export function JeverationPanel(_props:{initialPreset?:string}){
+ const [cachedBase,setCachedBase]=useState(false)
+ useEffect(()=>{let live=true;const refresh=()=>{void catalogDownloadStatus(jeverationDownloadPlan).then(s=>{if(live)setCachedBase(s.complete)}).catch(()=>{if(live)setCachedBase(false)})};refresh();window.addEventListener('lil-catalog-storage-change',refresh);return()=>{live=false;window.removeEventListener('lil-catalog-storage-change',refresh)}},[])
  const [files,setFiles]=useState<LocalJeverationFile[]>([])
  const [bundled,setBundled]=useState(false)
  const [mode,setMode]=useState<Mode>('text')
@@ -16,7 +20,7 @@ export function JeverationPanel(_props:{initialPreset?:string}){
  const [denseFiles,setDenseFiles]=useState<Record<DensePart,LocalJeverationFile[]>>({backbone:[],heads:[]})
  const [source,setSource]=useState<File|null>(null)
  const task=mode.startsWith('analyze_')?mode.slice(8) as JeverationDenseTask:undefined
- const editing=mode!=='text'&&!task,ready=files.length>0&&(task?!!source&&conditional.vision.length>0&&Object.values(denseFiles).every(a=>a.length>0):!editing||(!!source&&Object.values(conditional).every(a=>a.length>0)))
+ const editing=mode!=='text'&&!task,ready=(files.length>0||(!bundled&&cachedBase))&&(task?!!source&&conditional.vision.length>0&&Object.values(denseFiles).every(a=>a.length>0):!editing||(!!source&&Object.values(conditional).every(a=>a.length>0)))
  const [prompt,setPrompt]=useState(defaultPrompt),[seed,setSeed]=useState('42')
  const [busy,setBusy]=useState(false),[cancelling,setCancelling]=useState(false)
  const [status,setStatus]=useState('Choose the pinned model directory.')
@@ -74,7 +78,7 @@ export function JeverationPanel(_props:{initialPreset?:string}){
   const id=++generation.current,controller=new AbortController()
   active.current=controller;setBusy(true);setCancelling(false);setError('');setCompleted(0);setStatus('Waiting for exclusive workspace admission…')
   try{
-   const output=await runJeverationJob({files:task?[...files,...conditional.vision,...Object.values(denseFiles).flat()]:editing?[...files,...Object.values(conditional).flat()]:files,prompt:task||mode==='colorize'?'':prompt,dense:task&&source?{task,image:source}:undefined,edit:editing&&source?{mode:mode as JeverationEditMode,image:source}:undefined,seed:task?42:Number(seed),wasmBase:new URL(import.meta.env.BASE_URL+'jeveration-ort/',location.href).href,signal:controller.signal,progress:p=>{
+   const output=await runJeverationJob({cachedBase:!bundled&&cachedBase&&files.length===0,files:task?[...files,...conditional.vision,...Object.values(denseFiles).flat()]:editing?[...files,...Object.values(conditional).flat()]:files,prompt:task||mode==='colorize'?'':prompt,dense:task&&source?{task,image:source}:undefined,edit:editing&&source?{mode:mode as JeverationEditMode,image:source}:undefined,seed:task?42:Number(seed),wasmBase:new URL(import.meta.env.BASE_URL+'jeveration-ort/',location.href).href,signal:controller.signal,progress:p=>{
     if(id!==generation.current||controller.signal.aborted)return
     if(p.phase==='released')setCompleted(n=>n+1)
     setStatus(p.phase+' · '+p.graph)
@@ -102,6 +106,7 @@ export function JeverationPanel(_props:{initialPreset?:string}){
   <div className="rounded-xl border border-outline-variant bg-surface-container p-4 space-y-2">
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" aria-label="Use complete Jeveration bundle" checked={bundled} disabled={busy} onChange={e=>switchLayout(e.target.checked)}/>Use complete model bundle (one folder for all modes)</label>
    {bundled?<label className="block text-sm font-medium">Complete model bundle<input aria-label="Jeveration complete bundle" type="file" {...{webkitdirectory:''}} multiple disabled={busy} onChange={e=>chooseBundle(e.target.files)} className="block w-full mt-2 text-sm"/></label>:<><label className="block text-sm font-medium">Local model directory <input aria-label="Jeveration model directory" type="file" {...{webkitdirectory:''}} multiple disabled={busy} onChange={e=>choose(e.target.files)} className="block w-full mt-2 text-sm"/></label>
+   {cachedBase&&<p role="status" className="text-sm text-tertiary">Downloaded base ready · no directory selection needed for text to image.</p>}
    <p className="text-xs text-on-surface-variant">35 pinned files · {(JEVERATION_MODEL_BYTES/1e9).toFixed(2)} GB. Select the folder containing assets, backbone_int8 and tokenizer. <a className="underline" href={'https://huggingface.co/'+JEVERATION_MODEL_ID+'/tree/'+JEVERATION_MODEL_REVISION} target="_blank" rel="noreferrer">Model files</a></p></>}
   </div>
   <label className="block text-sm font-medium">Generation / scene analysis mode<select aria-label="Jeveration generation mode" className="block w-full rounded-lg bg-surface-container border border-outline-variant p-2" disabled={busy} value={mode} onChange={e=>{const next=e.target.value as Mode;if(modeGroup(next)!==modeGroup(mode))setSource(null);setMode(next);setError('');setCompleted(0)}}>

@@ -17,6 +17,8 @@ import {
   type StoredModelInfo,
 } from '../modelStorage'
 import ModelList from './ModelList'
+import {catalogDownloadPlan} from '../catalogDownload'
+import {catalogDownloadStatus,downloadCatalogPlan} from '../modelStorage'
 import {readAppearance,saveAppearance,measureWorkspaceInk,DENSITIES,TEXT_SIZES,type Density,type TextSize} from '../workspaceAppearance'
 import CommunityBrowser from './CommunityBrowser'
 import InputEditor from './InputEditor'
@@ -118,6 +120,12 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
   const focusTool = () => { if(window.matchMedia('(max-width: 760px)').matches) requestAnimationFrame(()=>document.getElementById('model-tool')?.scrollIntoView({block:'start'})) }
 
   const [downloadingId, setDownloadingId] = useState<string | null>(null)
+  const [catalogStates,setCatalogStates]=useState<Record<string,{complete:boolean;files:number;bytes:number}>>({})
+  const [catalogJob,setCatalogJob]=useState<{id:string;loadedBytes:number;totalBytes?:number;files:number;totalFiles:number}|null>(null)
+  const [catalogError,setCatalogError]=useState('')
+  const catalogAbort=useRef<AbortController|null>(null)
+  useEffect(()=>()=>catalogAbort.current?.abort(),[])
+
   const [loadedModelId, setLoadedModelId] = useState<string | null>(null)
   const [storedModels, setStoredModels] = useState<StoredModelInfo[]>([])
   const [orphanedModels, setOrphanedModels] = useState<StoredModelInfo[]>([])
@@ -163,6 +171,36 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
     setInputValues(prev => ({ ...prev, ...values }))
   }, [])
 
+  const catalogGeneration=useRef(0)
+  const refreshCatalog=useCallback(async()=>{
+    const generation=++catalogGeneration.current
+    const entries=await Promise.all(adapters.map(async a=>{
+      const plan=catalogDownloadPlan(a,modelBase)
+      if(!plan)return null
+      try{return [a.modelId,await catalogDownloadStatus(plan)] as const}catch{return null}
+    }))
+    if(generation!==catalogGeneration.current)return
+    setCatalogStates(Object.fromEntries(entries.filter(e=>e!==null)))
+    window.dispatchEvent(new Event('lil-catalog-storage-change'))
+  },[adapters,modelBase])
+  useEffect(()=>{void refreshCatalog()},[refreshCatalog,storedModels])
+  const startCatalogDownload=async(adapter:ModelAdapter)=>{
+    if(catalogAbort.current||loading||storageBusy||switchingRef.current)return
+    const plan=catalogDownloadPlan(adapter,modelBase);if(!plan)return
+    const totalBytes=plan.assets.every(a=>a.bytes!==undefined)?plan.assets.reduce((n,a)=>n+a.bytes!,0):undefined
+    // An explicit click is the acquisition request; confirm large known downloads.
+    if(totalBytes!==undefined&&totalBytes>500_000_000&&!window.confirm(`Download ${(totalBytes/1e9).toFixed(2)} GB of model files to browser storage? Completed files are reused.`))return
+    const controller=new AbortController();catalogAbort.current=controller;setCatalogError('');setStorageBusy(true)
+    setCatalogJob({id:adapter.modelId,loadedBytes:0,totalBytes,files:0,totalFiles:plan.assets.length})
+    try{
+      const existing=await catalogDownloadStatus(plan)
+      const estimate=await navigator.storage?.estimate?.().catch(()=>undefined)
+      if(totalBytes!==undefined&&estimate?.quota!==undefined&&estimate.usage!==undefined&&totalBytes-existing.bytes>estimate.quota-estimate.usage)throw Error('Not enough browser storage quota for the remaining files')
+      await downloadCatalogPlan(plan,{signal:controller.signal,progress:p=>setCatalogJob({id:adapter.modelId,...p})})
+    }
+    catch(error){setCatalogError(controller.signal.aborted?'Download cancelled. Completed files retained.':`Download failed: ${String(error)}`)}
+    finally{try{await refreshStoredModels();await refreshCatalog()}finally{catalogAbort.current=null;setCatalogJob(null);setStorageBusy(false)}}
+  }
   const refreshStoredModels = useCallback(async () => {
     setStoredModels(await listStoredModels(modelBase))
     setOrphanedModels(await listOrphanedModels(modelBase))
@@ -445,8 +483,11 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
           </div>
           <button type="button" className="neo-button compact-control community-toggle" aria-expanded={communityOpen} onClick={()=>setCommunityOpen(v=>!v)}>Search Hugging Face community</button>
           {communityOpen && <CommunityBrowser adapters={adapters} onInspect={handleSelect}/>}
+          {catalogJob&&<div className="catalog-download-status" role="status"><span>{adapters.find(a=>a.modelId===catalogJob.id)?.metadata.name} · {catalogJob.files}/{catalogJob.totalFiles} files · {formatBytes(catalogJob.loadedBytes)}{catalogJob.totalBytes?` / ${formatBytes(catalogJob.totalBytes)}`:''}</span><button type="button" className="neo-button compact-control" onClick={()=>catalogAbort.current?.abort()}>Cancel download</button></div>}
+          {catalogError&&<p className="text-xs text-error" role="status">{catalogError}</p>}
           <ModelList adapters={filtered} onSelect={handleSelect} onLoad={adapter=>void handleLoad(adapter)}
             onUnload={adapter=>void handleUnload(adapter)} onOpenPipeline={(id,task)=>{const adapter=adapters.find(a=>a.modelId===id);if(adapter)handleSelect(adapter,task)}}
+            onDownload={a=>void startCatalogDownload(a)} catalogStates={catalogStates} catalogJob={catalogJob} onCancelDownload={()=>catalogAbort.current?.abort()}
             onRemoveStored={id=>{setStorageOpen(true);setPendingRemoval({kind:'stored',id})}}
             disabled={loading || storageBusy || switching} storageBusy={storageBusy} loadingModelId={downloadingId}
             downloadProgress={downloadingId?downloadProgress:null} selectedModelId={selectedAdapter?.modelId??null}

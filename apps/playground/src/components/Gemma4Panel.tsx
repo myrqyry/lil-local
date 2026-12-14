@@ -16,6 +16,8 @@ import {
   type LiteRtLmGenerationOptions,
 } from '@lil-local/text-gen/litertlm'
 import {canonicalWavBlob} from './gemma-audio'
+import {manifestDownloadPlan} from '../catalogDownload'
+import {catalogDownloadStatus,readDownloadedModelFile} from '../modelStorage'
 
 const MODELS = [
   {id: 'full', label: 'Full E2B · Text, image and audio', manifest: gemma4E2bManifest, multimodal: true},
@@ -76,6 +78,8 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
   const modelAsset = model.manifest.assets[0]
   const expectedFileName = modelAsset?.path.split('/').pop() ?? ''
   const remoteBytes = modelAsset?.bytes ?? 0
+  const [downloaded,setDownloaded]=useState(false)
+  useEffect(()=>{let live=true;setDownloaded(false);const refresh=()=>{void catalogDownloadStatus(manifestDownloadPlan(model.manifest)).then(s=>{if(live)setDownloaded(s.complete)}).catch(()=>{if(live)setDownloaded(false)})};refresh();window.addEventListener('lil-catalog-storage-change',refresh);return()=>{live=false;window.removeEventListener('lil-catalog-storage-change',refresh)}},[model.manifest])
 
   function retireClient() {
     const admission=admissionRef.current
@@ -148,9 +152,11 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
       if (modelFile && (modelFile.name !== expectedFileName || modelFile.size !== remoteBytes)) {
         throw new Error('Choose the matching official WebGPU model file: ' + expectedFileName)
       }
+      const cachedFile=modelFile?undefined:await readDownloadedModelFile(manifestDownloadPlan(model.manifest),modelAsset,controller.signal)
+      if(generation!==generationRef.current)return
       const client = createClassicLiteRtLmWorkerClient()
       clientRef.current = client
-      await client.load(modelFile ?? (model.id==='gpu-e4b'
+      await client.load(modelFile ?? cachedFile ?? (model.id==='gpu-e4b'
         ? getPinnedGemma4GpuSource(model.manifest)
         : model.multimodal
         ? getPinnedGemma4FullSource(model.manifest)
@@ -303,14 +309,14 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
     <p className="text-xs text-on-surface-variant">
       {modelFile
         ? 'Selected local file: ' + modelFile.name + ' (filename/size checked; content not cryptographically verified by this UI)'
-        : 'Official pinned download: ' + expectedFileName + ' (' + (remoteBytes / 1e9).toFixed(2) + ' GB). Download only after clicking Load.'}
+        : downloaded ? 'Verified catalog download available on this device.' : 'Official pinned download: ' + expectedFileName + ' (' + (remoteBytes / 1e9).toFixed(2) + ' GB). Download only after clicking Load.'}
     </p>
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" aria-label="Load Gemma locally"
         disabled={stage === 'loading' || stage === 'ready' || stage === 'generating'}
         onClick={() => void load()}
         className="rounded-full bg-primary px-5 py-2 text-sm font-semibold text-on-primary disabled:opacity-50">
-        {stage === 'loading' ? 'Loading model…' : modelFile ? 'Load selected local model' : 'Download & load locally'}
+        {stage === 'loading' ? 'Loading model…' : modelFile ? 'Load selected local model' : downloaded ? 'Load downloaded model' : 'Download & load locally'}
       </button>
       {(stage === 'loading' || stage === 'ready' || stage === 'generating') && (
         <button type="button" onClick={unload}

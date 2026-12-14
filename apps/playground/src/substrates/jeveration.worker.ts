@@ -1,6 +1,8 @@
 import {JeverationSession,type JeverationDenseRequest,type JeverationEdit} from '@lil-local/jeveration'
 import * as ort from 'onnxruntime-web/webgpu'
 import type {LocalJeverationFile,JeverationWorkerMessage,JeverationJobResult} from './jeverationLocal'
+import {jeverationDownloadPlan} from '../catalogDownload'
+import {readCatalogAsset} from '../modelStorage'
 let active:AbortController|undefined
 let used=false
 const send=(message:JeverationWorkerMessage,transfer:Transferable[]=[])=>self.postMessage(message,{transfer})
@@ -19,8 +21,9 @@ self.onmessage=async({data})=>{
   session=new JeverationSession({ort,assets:async(path,signal)=>{
    signal.throwIfAborted()
    const file=files.get(path)
-   if(!file)throw Error('Missing local asset: '+path)
-   const bytes=new Uint8Array(await file.arrayBuffer())
+   const cached=data.cachedBase?jeverationDownloadPlan.assets.find(a=>a.id===path):undefined
+   if(!file&&!cached)throw Error('Missing local asset: '+path)
+   const bytes=new Uint8Array(file?await file.arrayBuffer():await readCatalogAsset(jeverationDownloadPlan,cached!,signal))
    signal.throwIfAborted()
    return bytes
   }})

@@ -43,7 +43,7 @@ export function selectJeverationBundle(files:Iterable<File>){
   dense:{backbone:part('dense/backbone/'),heads:part('dense/heads/')}}
 }
 type JobOptions={
- files:LocalJeverationFile[];prompt:string;seed:number;wasmBase:string;signal?:AbortSignal;edit?:{mode:JeverationEditMode;image:File};
+ files:LocalJeverationFile[];cachedBase?:boolean;prompt:string;seed:number;wasmBase:string;signal?:AbortSignal;edit?:{mode:JeverationEditMode;image:File};
  progress?:(p:JeverationProgress)=>void;admission?:WorkspaceAdmission;createWorker?:()=>JeverationWorkerPort
  dense?:{task:JeverationDenseTask;image:File}
 }
@@ -81,7 +81,7 @@ export async function runJeverationJob(options:JobOptions):Promise<JeverationJob
    w.onmessageerror=()=>fail(Error('Jeveration worker message failed'))
    signal?.addEventListener('abort',abort,{once:true})
    try{
-    w.postMessage({kind:'generate',files:options.files,prompt:options.prompt,seed:options.seed,wasmBase:options.wasmBase,edit:options.edit,dense:options.dense})
+    w.postMessage({kind:'generate',files:options.files,cachedBase:options.cachedBase,prompt:options.prompt,seed:options.seed,wasmBase:options.wasmBase,edit:options.edit,dense:options.dense})
     if(signal?.aborted)abort()
    }catch(e){fail(Error(String(e)))}
   })

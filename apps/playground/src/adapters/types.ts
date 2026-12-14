@@ -81,6 +81,8 @@ export interface ModelAdapter {
   isPipeline?: true
   /** UI entry for a particular model in a shared workspace; never changes inference/cache identity. */
   catalogVariant?: { parentId: string; preset: string; tasks: ModelTask[] }
+  /** Exact manifest consumed by the existing runtime cache; catalog download is independent of load. */
+  downloadManifest?: import('@lil-local/inference-core').ModelManifest
   catalogAssets?: { label: string; path: string }[]
   /** ponytail: no browser-fetchable .tflite yet (verify via HEAD 200 CORS *). UI disables the entry. */
   disabled?: boolean

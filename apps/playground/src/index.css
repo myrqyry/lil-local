@@ -422,3 +422,7 @@ h1,h2,h3 { letter-spacing:-.025em; }
  .integrated-lab :is(.compact-control,.compact-favorite,.filter-chip,.catalog-task-row select,.catalog-toolbar .neo-search,.workspace-appearance select) {min-height:max(var(--eui-density-control),var(--eui-density-touch));}
  .integrated-lab .compact-favorite {min-width:var(--eui-density-touch);}
 }
+.catalog-download-status {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;margin-block:6px;background:var(--eui-context-surface-high);border:1px solid var(--eui-context-outline);border-radius:8px;font-size:var(--eui-density-small);}
+.catalog-download-status span {min-width:0;overflow-wrap:anywhere;}
+.catalog-download-status button {flex:none;}
+.catalog-open-action {text-decoration:underline;cursor:pointer;}

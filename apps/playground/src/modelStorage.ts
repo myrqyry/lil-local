@@ -1,3 +1,4 @@
+import type {DownloadAsset,DownloadPlan} from './catalogDownload'
 import {
   InferenceError,
   createHttpAssetResolver,
@@ -372,4 +373,72 @@ export async function clearStoredModels(): Promise<void> {
   } catch {
     // Storage may be unavailable or blocked.
   }
+}
+
+// Catalog acquisition uses the same exact cache keys as model loading. A
+// complete response is committed atomically by Cache.put; no inference or
+// entire multi-gigabyte buffer is needed. Unpinned generic graphs are stored
+// as observed bytes, not described as publisher-verified.
+function downloadMatches(response:Response|undefined,asset:DownloadAsset):boolean {
+ if(!response?.body)return false
+ if(asset.bytes!==undefined&&response.headers.get('x-lil-tart-bytes')!==String(asset.bytes))return false
+ if(asset.sha256)return response.headers.get('x-lil-local-sha256')===asset.sha256.toLowerCase()
+ if(asset.gitBlobSha1)return response.headers.get('x-lil-catalog-git-sha1')===asset.gitBlobSha1.toLowerCase()
+ return response.headers.get('x-lil-catalog-ready')==='1'||response.headers.has('x-lil-tart-bytes')
+}
+export async function catalogDownloadStatus(plan:DownloadPlan):Promise<{complete:boolean;files:number;bytes:number}> {
+ const storage=cacheStorage();if(!storage||!await storage.has(CACHE_NAME))return {complete:false,files:0,bytes:0}
+ const cache=await storage.open(CACHE_NAME);let files=0,bytes=0
+ for(const asset of plan.assets){
+  const response=await cache.match(cacheKey(plan.modelId,resolvedAssetUrl(asset.path,plan.base)))
+  if(downloadMatches(response,asset)){files++;bytes+=Number(response!.headers.get('x-lil-tart-bytes'))||0}
+ }
+ return {complete:plan.assets.length>0&&files===plan.assets.length,files,bytes}
+}
+export async function readCatalogAsset(plan:DownloadPlan,asset:DownloadAsset,signal?:AbortSignal):Promise<ArrayBuffer>{
+ signal?.throwIfAborted();const storage=cacheStorage();if(!storage)throw Error('Model storage unavailable')
+ const response=await (await storage.open(CACHE_NAME)).match(cacheKey(plan.modelId,resolvedAssetUrl(asset.path,plan.base)))
+ if(!downloadMatches(response,asset))throw Error('Missing downloaded asset: '+asset.id)
+ const bytes=await response!.arrayBuffer();signal?.throwIfAborted();return bytes
+}
+/** A cached single-file model can be consumed by Blob-aware engines without
+ * a second publisher request or a whole ArrayBuffer in JS. */
+export async function readDownloadedModelFile(plan:DownloadPlan,asset:DownloadAsset,signal?:AbortSignal):Promise<File|undefined>{
+ signal?.throwIfAborted();const storage=cacheStorage();if(!storage||!await storage.has(CACHE_NAME))return undefined
+ const response=await (await storage.open(CACHE_NAME)).match(cacheKey(plan.modelId,resolvedAssetUrl(asset.path,plan.base)))
+ if(!downloadMatches(response,asset))return undefined
+ const blob=await response!.blob();signal?.throwIfAborted()
+ if(asset.bytes!==undefined&&blob.size!==asset.bytes)throw Error('Cached model size changed: '+asset.id)
+ return new File([blob],new URL(asset.path,normalizeBase(plan.base)).pathname.split('/').pop()!,{type:'application/octet-stream'})
+}
+export async function downloadCatalogPlan(plan:DownloadPlan,options:{signal?:AbortSignal;progress?:(value:{loadedBytes:number;totalBytes?:number;files:number;totalFiles:number})=>void}={}):Promise<void>{
+ const {signal,progress}=options;const storage=cacheStorage();if(!storage)throw Error('Browser model storage unavailable')
+ if(!plan.assets.length)throw Error('No downloadable assets')
+ const cache=await storage.open(CACHE_NAME);const totalBytes=plan.assets.every(a=>a.bytes!==undefined)?plan.assets.reduce((n,a)=>n+a.bytes!,0):undefined
+ let done=0,files=0
+ const emit=(n=0)=>progress?.({loadedBytes:done+n,totalBytes,files,totalFiles:plan.assets.length})
+ for(const asset of plan.assets){
+  signal?.throwIfAborted();const url=resolvedAssetUrl(asset.path,plan.base),key=cacheKey(plan.modelId,url)
+  const existing=await cache.match(key)
+  if(downloadMatches(existing,asset)){done+=Number(existing!.headers.get('x-lil-tart-bytes'))||0;files++;emit();continue}
+  const response=await fetch(url,{signal,credentials:'omit'});if(!response.ok||!response.body)throw Error(`Download failed (${response.status}): ${asset.id}`)
+  if(response.headers.get('content-type')?.includes('text/html')){await response.body.cancel();throw Error('Publisher returned HTML instead of model data: '+asset.id)}
+  const hash=asset.sha256?createSha256Hasher():undefined
+  // The six Git blob SHA-1 assets are small JSON files. Bound this legacy
+  // digest path so it can never buffer a weight shard.
+  if(asset.gitBlobSha1&&(!asset.bytes||asset.bytes>4*1024*1024)){await response.body.cancel();throw Error('Unsupported large Git blob digest')}
+  const small:Uint8Array<ArrayBuffer>[]=[];let size=0,last=0
+  const length=response.headers.get('content-length');const declared=asset.bytes??(length&&/^\d+$/.test(length)&&!response.headers.get('content-encoding')?Number(length):undefined)
+  const stream=response.body.pipeThrough(new TransformStream<Uint8Array,Uint8Array>({
+   transform(chunk,controller){signal?.throwIfAborted();size+=chunk.byteLength;if(declared!==undefined&&size>declared)throw Error('Unexpected size: '+asset.id);hash?.update(chunk);if(asset.gitBlobSha1)small.push(new Uint8Array(chunk));if(size-last>=1048576){last=size;emit(size)}controller.enqueue(chunk)},
+   async flush(){signal?.throwIfAborted();if(!size||(declared!==undefined&&size!==declared))throw Error('Incomplete asset: '+asset.id);if(hash&&hash.digestHex()!==asset.sha256?.toLowerCase())throw Error('SHA-256 mismatch: '+asset.id);if(asset.gitBlobSha1){const prefix=new TextEncoder().encode('blob '+size+'\0'),input=new Uint8Array(prefix.length+size);input.set(prefix);let offset=prefix.length;for(const chunk of small){input.set(chunk,offset);offset+=chunk.length}const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',input)),v=>v.toString(16).padStart(2,'0')).join('');if(digest!==asset.gitBlobSha1.toLowerCase())throw Error('Git blob digest mismatch: '+asset.id)}signal?.throwIfAborted();emit(size)}
+  }))
+  const headers:Record<string,string>={'content-type':asset.mimeType??'application/octet-stream','x-lil-tart-model-id':plan.modelId,'x-lil-tart-asset-url':url,'x-lil-tart-base':normalizeBase(plan.base),'x-lil-tart-asset-path':asset.path,'x-lil-catalog-ready':'1'}
+  if(declared!==undefined)headers['x-lil-tart-bytes']=String(declared)
+  if(asset.sha256)headers['x-lil-local-sha256']=asset.sha256.toLowerCase()
+  if(asset.gitBlobSha1)headers['x-lil-catalog-git-sha1']=asset.gitBlobSha1.toLowerCase()
+  try{await cache.put(key,new Response(stream,{headers}))}catch(error){if(!stream.locked)await stream.cancel(error).catch(()=>undefined);throw error}
+  signal?.throwIfAborted();done+=size;files++;emit()
+ }
+ if(!(await catalogDownloadStatus(plan)).complete)throw Error('Download was not retained by browser storage')
 }

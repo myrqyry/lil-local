@@ -20,6 +20,7 @@ import {
   SubtitleRegular,
 } from '@mingcute/react/core-regular'
 import type { ModelAdapter } from '../adapters/types'
+import {catalogDownloadPlan} from '../catalogDownload'
 import { modelFamily, modelTasks, catalogTitle, modelFileLinks, TASK_GROUPS, sortCatalog, type ModelFamily, type ModelTask } from '../catalogNavigation'
 
 interface StoredModelSummary {
@@ -31,6 +32,10 @@ interface ModelListProps {
   adapters: ModelAdapter[]
   onSelect: (adapter: ModelAdapter,task?:ModelTask) => void
   onLoad: (adapter: ModelAdapter) => void
+  onDownload?: (adapter: ModelAdapter)=>void
+  catalogStates?: Record<string,{complete:boolean;files:number;bytes:number}>
+  catalogJob?: {id:string;loadedBytes:number;totalBytes?:number;files:number;totalFiles:number}|null
+  onCancelDownload?: ()=>void
   onUnload: (adapter: ModelAdapter) => void
   onOpenPipeline?: (modelId: string,task?:ModelTask) => void
   onRemoveStored: (modelId: string) => void
@@ -148,7 +153,7 @@ function FilterGlyph({ filter, className = '' }: { filter: ModelFilter; classNam
 export default function ModelList({
   adapters,
   onSelect,
-  onLoad,
+  onLoad, onDownload, catalogStates={}, catalogJob, onCancelDownload,
   onUnload,
   onOpenPipeline,
   onRemoveStored,
@@ -174,10 +179,10 @@ export default function ModelList({
 
   const visibleItems = useMemo(() => {
     const source = adapters.filter(a=>
-      (activeFilter==='All' || (activeFilter==='Downloaded'?storedModels.has(a.modelId):favorites.has(a.modelId))) &&
+      (activeFilter==='All' || (activeFilter==='Downloaded'?(catalogStates[a.modelId]?.complete??storedModels.has(a.modelId)):favorites.has(a.modelId))) &&
       (!task || tasksById.get(a.modelId)?.includes(task)))
     return sortCatalog(source,loadedModelId,favorites,new Set(storedModels.keys()))
-  }, [activeFilter, adapters, task, tasksById, loadedModelId, favorites, storedModels])
+  }, [activeFilter, adapters, task, tasksById, loadedModelId, favorites, storedModels, catalogStates])
 
   return (
     <div>
@@ -212,10 +217,16 @@ export default function ModelList({
           const isLoaded = loadedModelId === adapter.modelId
           const stored = storedModels.get(adapter.modelId)
           const isUnavailable = !!adapter.disabled
+          const plan=catalogDownloadPlan(adapter,modelBase), acquired=catalogStates[adapter.modelId]
+          const managed=!!plan&&!!onDownload, complete=acquired?.complete??false
+          const acquiring=catalogJob?.id===adapter.modelId
+
           const verificationStatus = adapter.verification?.status?.replace(/-/g, ' ')
 
           const handleCornerAction = () => {
+            if(acquiring){onCancelDownload?.();return}
             if (isUnavailable || isLoading || disabled) return
+            if(managed&&!complete&&!isLoaded){onDownload?.(adapter);return}
             if (adapter.isPipeline) {
               onOpenPipeline?.(adapter.modelId,task||undefined)
               return
@@ -224,13 +235,13 @@ export default function ModelList({
             else onLoad(adapter)
           }
 
-          const cornerActionLabel = adapter.isPipeline
+          const cornerActionLabel = acquiring ? `Cancel download ${adapter.metadata.name}` : managed&&!complete&&!isLoaded ? `${acquired?.files?'Resume download':'Download'} ${adapter.metadata.name}` : adapter.isPipeline
             ? `Open ${adapter.metadata.name}`
             : isLoading
               ? `Downloading ${adapter.metadata.name}`
               : isLoaded
                 ? `Unload ${adapter.metadata.name}`
-                : !stored
+                : !stored&&!complete
                   ? `Download ${adapter.metadata.name}`
                   : `Load ${adapter.metadata.name}`
 
@@ -238,9 +249,8 @@ export default function ModelList({
             ? null
             : isLoaded
               ? 'Loaded'
-              : stored
-                ? `${formatBytes(stored.bytes)} local`
-                : null
+              : managed&&acquired?.files ? `${acquired.files}/${plan?.assets.length} files · ${complete?'downloaded':'partial'}`
+              : stored ? `${formatBytes(stored.bytes)} local` : null
 
           const files=modelFileLinks(adapter,modelBase,typeof window==='undefined'?'http://localhost/':window.location.href)
           return (
@@ -256,11 +266,12 @@ export default function ModelList({
                   aria-label={`${favorites.has(adapter.modelId)?'Unfavorite':'Favorite'} ${adapter.metadata.name}`}
                   onClick={()=>onToggleFavorite(adapter.modelId)}>{favorites.has(adapter.modelId)?'★':'☆'}</button></div>
                 <button type="button" className="neo-button compact-control compact-action" onClick={handleCornerAction}
-                  aria-label={cornerActionLabel} disabled={isUnavailable||isLoading||!!disabled}>
-                  {isLoading?'Loading':isUnavailable?'Unavailable':adapter.isPipeline?'Open':isLoaded?'Unload':stored?'Load':'Download'}
+                  aria-label={cornerActionLabel} disabled={!acquiring&&(isUnavailable||isLoading||!!disabled)}>
+                  {acquiring?'Cancel':isLoading?'Loading':isUnavailable?'Unavailable':isLoaded?'Unload':managed&&!complete?(acquired?.files?'Resume':'Download'):adapter.isPipeline?'Open':stored||complete?'Load':'Download'}
                 </button>
               </div>
-              {(files.length>0||status||verificationStatus||stored&&!isLoaded)&&<div className="compact-model__meta">
+              {(files.length>0||status||verificationStatus||stored&&!isLoaded||managed&&!complete)&&<div className="compact-model__meta">
+                {managed&&!complete&&<button type="button" className="asset-link catalog-open-action" aria-label={`Open ${adapter.metadata.name}`} disabled={disabled} onClick={()=>onSelect(adapter,task||undefined)}>Open</button>}
                 {files.map(file=><a key={file.url} href={file.url} target="_blank" rel="noreferrer" className="asset-link">{file.label}</a>)}
                 {status&&<span>{status}</span>}
                 {verificationStatus&&!isUnavailable&&<span>{verificationStatus}</span>}

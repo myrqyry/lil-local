@@ -238,12 +238,12 @@ const pipelineWorkspaces = {
   'lfm2.5-pipelines': {Panel:LfmPipelinePanel},
 } as const
 
-function variants(parent:ModelAdapter,entries:{preset:string;name:string;tasks:ModelTask[];assets?:ModelAdapter['catalogAssets']}[]):ModelAdapter[] {
+function variants(parent:ModelAdapter,entries:{preset:string;name:string;tasks:ModelTask[];assets?:ModelAdapter['catalogAssets'];downloadManifest?:ModelManifest}[]):ModelAdapter[] {
  return entries.map((entry,index)=>({
   ...parent,modelId:index===0?parent.modelId:parent.modelId+'/'+entry.preset,
   metadata:{...parent.metadata,name:entry.name},
   catalogVariant:{parentId:parent.modelId,preset:entry.preset,tasks:entry.tasks},
-  catalogAssets:entry.assets,
+  catalogAssets:entry.assets,downloadManifest:entry.downloadManifest,
  }))
 }
 const hfAssets=(manifest:ModelManifest)=>manifest.assets.map((asset,index)=>({label:index===0?'Model file':asset.id,path:new URL(asset.path,'https://huggingface.co/').href}))
@@ -262,19 +262,19 @@ const visionVariants=variants(mediaPipeVisionEntry,[
  {preset:'blazeFace',name:'BlazeFace',tasks:['Detect objects'],assets:singleAsset(MEDIAPIPE_VISION_MODELS.blazeFace.url)},
 ])
 const gemmaVariants=variants(gemmaEntry,[
- {preset:'full',name:'Gemma 4 E2B · Full',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E2bManifest)},
+ {preset:'full',name:'Gemma 4 E2B · Full',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E2bManifest),downloadManifest:gemma4E2bManifest},
  {preset:'full-e4b',name:'Gemma 4 E4B · Full (experimental)',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E4bManifest)},
- {preset:'gpu-e4b',name:'Gemma 4 E4B · GPU',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E4bGpuManifest)},
- {preset:'e2b',name:'Gemma 4 E2B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E2bWebManifest)},
- {preset:'e4b',name:'Gemma 4 E4B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E4bWebManifest)},
+ {preset:'gpu-e4b',name:'Gemma 4 E4B · GPU',tasks:['Chat & generate text','Multimodal chat'],assets:hfAssets(gemma4E4bGpuManifest),downloadManifest:gemma4E4bGpuManifest},
+ {preset:'e2b',name:'Gemma 4 E2B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E2bWebManifest),downloadManifest:gemma4E2bWebManifest},
+ {preset:'e4b',name:'Gemma 4 E4B · Web',tasks:['Chat & generate text'],assets:hfAssets(gemma4E4bWebManifest),downloadManifest:gemma4E4bWebManifest},
 ])
 const lfmVariants=variants(lfmEntry,[
- {preset:'lfm2.5-1.2b-instruct',name:'LFM2.5 1.2B Instruct',tasks:['Chat & generate text'],assets:hfAssets(lfm2_5InstructManifest)},
- {preset:'lfm2.5-1.2b-thinking',name:'LFM2.5 1.2B Thinking',tasks:['Chat & generate text'],assets:hfAssets(lfm2_5ThinkingManifest)},
- {preset:'lfm2.5-colbert-350m',name:'LFM2.5 ColBERT 350M',tasks:['Find related content','Rerank results'],assets:hfAssets(colbertManifest)},
- {preset:'lfm2.5-encoder-230m',name:'LFM2.5 Encoder 230M',tasks:['Create embeddings'],assets:hfAssets(encoder230mManifest)},
- {preset:'lfm2.5-encoder-350m-spellchecker',name:'LFM2.5 Spellchecker 350M',tasks:['Check grammar'],assets:hfAssets(encoderSpellcheckerManifest)},
- {preset:'lfm2.5-encoder-350m-policy-linter',name:'LFM2.5 Policy Linter 350M',tasks:['Check content policy'],assets:hfAssets(encoderPolicyLinterManifest)},
+ {preset:'lfm2.5-1.2b-instruct',name:'LFM2.5 1.2B Instruct',tasks:['Chat & generate text'],assets:hfAssets(lfm2_5InstructManifest),downloadManifest:lfm2_5InstructManifest},
+ {preset:'lfm2.5-1.2b-thinking',name:'LFM2.5 1.2B Thinking',tasks:['Chat & generate text'],assets:hfAssets(lfm2_5ThinkingManifest),downloadManifest:lfm2_5ThinkingManifest},
+ {preset:'lfm2.5-colbert-350m',name:'LFM2.5 ColBERT 350M',tasks:['Find related content','Rerank results'],assets:hfAssets(colbertManifest),downloadManifest:colbertManifest},
+ {preset:'lfm2.5-encoder-230m',name:'LFM2.5 Encoder 230M',tasks:['Create embeddings'],assets:hfAssets(encoder230mManifest),downloadManifest:encoder230mManifest},
+ {preset:'lfm2.5-encoder-350m-spellchecker',name:'LFM2.5 Spellchecker 350M',tasks:['Check grammar'],assets:hfAssets(encoderSpellcheckerManifest),downloadManifest:encoderSpellcheckerManifest},
+ {preset:'lfm2.5-encoder-350m-policy-linter',name:'LFM2.5 Policy Linter 350M',tasks:['Check content policy'],assets:hfAssets(encoderPolicyLinterManifest),downloadManifest:encoderPolicyLinterManifest},
 ])
 const adapters = [
  ...registeredAdapters,jeverationEntry,neuralResonatorEntry,barkNativeEntry,gtcrnEntry,supertonicEntry,
