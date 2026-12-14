@@ -60,6 +60,24 @@ not the shared raw result.
 For API usage see [Vision package](../packages/vision-mediapipe/README.md)
 and [Depth package](../packages/depth-estimation/README.md).
 
+### Depth Scene
+
+After a successful still-image Depth Anything V2 analysis, the playground
+can construct a colored 3D visible surface from the paired source pixels and
+relative depth result. Select the near/far ordering explicitly, then build,
+inspect and export the surface or point cloud as GLB.
+
+The qualified Chromium workflow uses the existing revision-pinned Q8/WASM
+model. Geometry construction does not request another inference service.
+Exported GLBs were independently decoded and the mesh was rendered by the
+actual Image Blaster viewer.
+
+The result uses assumed camera parameters and arbitrary units. It does not
+reconstruct hidden surfaces, establish metric scale, or provide a complete
+Gaussian-splat or navigable world.
+
+[Depth Scene usage, GLB contracts and Image Blaster interoperability](verification/2026-12-12-depth-scene.md)
+
 ## Other recently qualified or candidate capabilities
 
 - [Jeveration ONNX candidate](verification/2026-12-10-jeveration-candidate.md) — reusable browser package and worker; standalone native CUDA image qualification (~4.5 s on RTX 2070 SUPER)
