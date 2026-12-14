@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "./styles/expressive-ui/tokens.css";
+@import "./styles/expressive-ui/workspace.css";
 
 @theme {
   /* Jam: actions and selected state. */
@@ -322,3 +324,61 @@ h1,h2,h3 { letter-spacing:-.025em; }
 .integrated-pipeline input[type=file] {max-width:100%;font-size:12px}
 .integrated-pipeline input::file-selector-button {padding:4px 7px;margin-right:6px;border:1px solid var(--color-outline);border-radius:5px;background:var(--color-surface-container);color:var(--color-on-surface);cursor:pointer}
 .integrated-layout:not(.has-selection) .community-toggle {width:auto;display:inline-flex}
+
+/* OpenCode-derived quiet workspace. Lil Local's own palette remains authoritative. */
+.integrated-lab[data-eui-workspace="quiet"] {
+  --eui-bg:var(--color-surface-dim); --eui-surface:var(--color-surface);
+  --eui-surface-raised:var(--color-surface-container-high); --eui-surface-soft:var(--color-surface-container-low);
+  --eui-surface-inset:var(--color-surface-container-lowest);
+  --eui-line:var(--color-outline-variant); --eui-line-strong:var(--color-outline);
+  --eui-text:var(--color-on-surface); --eui-muted:var(--color-on-surface-variant); --eui-quiet:var(--color-on-surface-muted);
+  --eui-accent:var(--color-primary); --eui-accent-strong:var(--color-on-primary-container); --eui-accent-on:var(--color-on-primary);
+  --eui-success:var(--color-tertiary); --eui-warning:var(--color-secondary); --eui-danger:var(--color-error);
+  --eui-focus-ring:2px solid var(--color-primary);
+  background:var(--eui-context-canvas);
+}
+.integrated-lab .integrated-header {min-height:42px;padding:5px 12px;background:var(--eui-context-surface);border-color:var(--eui-context-outline);}
+.integrated-lab .integrated-brand {gap:9px;}
+.integrated-lab .integrated-brand img {width:28px;height:28px;}
+.integrated-lab .integrated-layout {gap:0;padding:0;max-width:none;}
+.integrated-lab .integrated-catalog {padding:8px 10px;top:42px;max-height:calc(100dvh - 42px);background:var(--eui-context-surface);}
+.integrated-lab .integrated-layout.has-selection .integrated-catalog {border-inline-end:1px solid var(--eui-context-outline);}
+.integrated-lab .integrated-layout:not(.has-selection) .integrated-catalog {padding:10px 14px;max-height:none;}
+.integrated-lab .catalog-toolbar .neo-search {border-color:var(--eui-context-outline);background:var(--eui-surface-inset);box-shadow:inset 1px 2px 4px color-mix(in oklab,var(--eui-bg) 75%,transparent);font-size:13px;}
+.integrated-lab .catalog-task-row select {background:var(--eui-context-surface);border-color:var(--eui-context-outline);font-size:13px;}
+.integrated-lab .catalog-filters {gap:4px;margin-block:8px;}
+.integrated-lab .filter-chip {font-size:12px;min-height:30px;border-color:transparent;background:transparent;}
+.integrated-lab .filter-chip[aria-pressed="true"] {background:var(--eui-context-selected);border-color:var(--eui-context-outline-strong);color:var(--eui-text);}
+.integrated-lab .compact-model {--eui-context-accent:var(--model-type);border:1px solid transparent;border-bottom-color:var(--eui-context-outline);background:var(--eui-context-surface);border-radius:9px;padding:7px 8px;transition:background-color var(--eui-workspace-state) var(--eui-workspace-ease),border-color var(--eui-workspace-feedback) var(--eui-workspace-ease);}
+.integrated-lab .compact-model:is(:hover,:focus-within) {background:var(--eui-context-hover);border-color:var(--eui-context-outline);}
+.integrated-lab .compact-model.model-card--selected {background:var(--eui-context-selected);border-color:var(--eui-context-outline-strong);}
+.integrated-lab .compact-model__icon {display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--eui-context-surface-high);}
+.integrated-lab .compact-model__meta {margin-inline-start:34px;}
+.integrated-lab .compact-model__name {font-weight:580;}
+.integrated-lab .compact-model__tags {font-weight:440;}
+.integrated-lab .compact-favorite {min-width:28px;min-height:28px;border-radius:50%;}
+.integrated-lab .compact-favorite:hover {background:var(--eui-context-selected-strong);}
+.integrated-lab .eui-context-actions:has(.compact-favorite[aria-pressed="true"]) {opacity:1;pointer-events:auto;}
+.integrated-lab .compact-action {min-height:30px;border-radius:8px;background:var(--eui-context-surface-high);border-color:var(--eui-context-outline);}
+.integrated-lab .compact-action:hover:not(:disabled) {background:var(--eui-context-selected-strong);}
+.integrated-lab .compact-action:active:not(:disabled) {box-shadow:var(--eui-shadow-inset);}
+.integrated-lab .integrated-tool[data-model-family="Language"] {--eui-context-accent:var(--color-type-language);}
+.integrated-lab .integrated-tool[data-model-family="Speech & audio"] {--eui-context-accent:var(--color-type-audio);}
+.integrated-lab .integrated-tool[data-model-family="Vision & image"] {--eui-context-accent:var(--color-type-vision);}
+.integrated-lab .integrated-tool[data-model-family="Other"] {--eui-context-accent:var(--color-type-other);}
+.integrated-lab .integrated-tool {background:var(--eui-context-canvas);min-height:calc(100dvh - 42px);padding:10px 16px;scroll-margin-top:42px;}
+.integrated-lab .integrated-tool .tool-heading {padding-block:4px 10px;border-bottom-color:var(--eui-context-outline);margin-bottom:12px;}
+.integrated-lab .integrated-tool .tool-heading h1 {font-size:19px;}
+.integrated-lab .integrated-tool .neo-well {background:var(--eui-context-surface);border-color:var(--eui-context-outline);}
+.integrated-lab .eui-workspace-composer {padding:12px;}
+.integrated-lab .eui-workspace-composer textarea {background:transparent;border:0;min-height:86px;padding:8px 0;resize:vertical;}
+.integrated-lab .eui-workspace-composer textarea:focus-visible {outline:var(--eui-focus-ring);outline-offset:2px;}
+.integrated-lab .eui-workspace-composer > div {margin-top:8px;}
+@media (max-width:760px) {
+ .integrated-lab .integrated-layout.has-selection .integrated-catalog {max-height:44dvh;border-inline-end:0;border-bottom:1px solid var(--eui-context-outline);}
+ .integrated-lab .integrated-tool {padding:8px 10px;min-height:0;}
+ .integrated-lab .integrated-layout:not(.has-selection) .integrated-catalog {padding:8px 10px;}
+}
+@media (pointer:coarse) {
+ .integrated-lab .compact-favorite,.integrated-lab .compact-action,.integrated-lab .filter-chip {min-height:44px;min-width:44px;}
+}

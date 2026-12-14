@@ -386,7 +386,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         className="mt-1 w-full rounded-lg border border-outline bg-surface-container p-2 font-mono text-xs text-on-surface"/>
       <span>Native constrained decoding; proposed calls are displayed, never executed. Each request starts fresh.</span>
     </label>}
-    <label className="block text-xs text-on-surface-variant">Prompt
+    <div className="eui-workspace-composer"><label className="block text-xs text-on-surface-variant">Prompt
       <textarea aria-label="Gemma prompt" rows={3} value={prompt}
         onChange={event => setPrompt(event.target.value)}
         className="mt-1 w-full rounded-xl border border-outline bg-surface-container p-3 text-sm text-on-surface"/>
@@ -402,6 +402,7 @@ export function Gemma4Panel({initialPreset}: {initialPreset?:string} = {}) {
         className="rounded-full border border-outline px-4 py-2 text-xs text-on-surface">
         Cancel generation
       </button>}
+    </div>
     </div>
     {(stage==='generating' || output || reasoning) && <div className="rounded-xl border border-outline-variant bg-surface-container p-3">
       <p className="mb-2 text-xs font-semibold text-on-surface-variant">Model output</p>

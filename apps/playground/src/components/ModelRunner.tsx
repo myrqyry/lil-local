@@ -23,7 +23,7 @@ import ImageInput from './ImageInput'
 import AudioInput from './AudioInput'
 import OutputViewer from './OutputViewer'
 import TartGuide from './TartGuide'
-import { FAVORITES_KEY, readFavorites, toggleFavorite, nextModelStep, modelTasks, catalogTitle, modelMatchesSearch, type ModelTask } from '../catalogNavigation'
+import { FAVORITES_KEY, readFavorites, toggleFavorite, nextModelStep, modelTasks, catalogTitle, modelMatchesSearch, modelFamily, type ModelTask } from '../catalogNavigation'
 
 function isVisionSpec(spec: TensorSpec): boolean {
   const s = spec.shape
@@ -326,7 +326,7 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
   const activeName = loaded && loadedModelId ? adapters.find(a=>a.modelId===loadedModelId)?.metadata.name : undefined
   const sessionLabel = loading ? (operation==='model-load'?'Loading model…':operation==='inference'?'Running inference…':'Checking runtime…') : activeName
   return (
-    <div className="app-shell integrated-lab">
+    <div className="app-shell integrated-lab" data-eui-workspace="quiet">
       <header className="integrated-header">
         <div className="integrated-brand"><img src="./favicon.svg" alt=""/><strong>Lil Local</strong></div>
         <span className="integrated-session" aria-live="polite">{sessionLabel ?? 'On-device inference'}</span>
@@ -415,7 +415,7 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
               </details>
           </section>
         </section>}
-        <aside className="integrated-catalog" aria-label="Model library">
+        <aside className="integrated-catalog eui-context-scroll" aria-label="Model library">
           <div className="catalog-toolbar">
             <div className="library-search"><input type="search" aria-label="Search models" placeholder="Search models…" value={search}
               onChange={e=>setSearch(e.target.value)} className="neo-search w-full"/>
@@ -432,7 +432,7 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
             loadedModelId={loaded?loadedModelId:null} storedModels={storedModelMap}
             favorites={favorites} onToggleFavorite={id=>setFavoriteIds(ids=>toggleFavorite(ids,id))} modelBase={modelBase}/>
         </aside>
-        <main id="model-tool" hidden={!selectedAdapter} className="integrated-tool" aria-label="Model tool">
+        <main id="model-tool" hidden={!selectedAdapter} className="integrated-tool" data-eui-context="" data-model-family={selectedAdapter ? modelFamily(selectedAdapter) : undefined} aria-label="Model tool">
           {selectedAdapter ? <>
             <div className="tool-heading">
               <h1>{catalogTitle(selectedAdapter)}</h1>

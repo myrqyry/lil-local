@@ -243,17 +243,17 @@ export default function ModelList({
 
           const files=modelFileLinks(adapter,modelBase,typeof window==='undefined'?'http://localhost/':window.location.href)
           return (
-            <article key={adapter.modelId} className={`model-card compact-model ${FAMILY_CLASS[family]} ${isSelected?'model-card--selected':''}`}>
-              <div className="compact-model__main">
+            <article key={adapter.modelId} data-eui-context="" className={`model-card compact-model ${FAMILY_CLASS[family]} ${isSelected?'model-card--selected':''}`}>
+              <div className="compact-model__main eui-context-row">
                 <span className="compact-model__icon" aria-hidden="true"><FamilyGlyph adapter={adapter} family={family} className="h-4 w-4"/></span>
                 <button type="button" className="compact-model__name" title={adapter.metadata.name} onClick={()=>onSelect(adapter,task||undefined)} aria-pressed={isSelected} disabled={disabled}
                   aria-label={`${adapter.metadata.name}. ${isUnavailable?'Unavailable for execution; ':''}Select to inspect details.`}>
                   <span>{catalogTitle(adapter)}</span>
                   <span className="compact-model__tags">{(tasksById.get(adapter.modelId)??[]).join(' · ')}</span>
                 </button>
-                <button type="button" className="compact-favorite" aria-pressed={favorites.has(adapter.modelId)}
+                <div className="eui-context-actions"><button type="button" className="compact-favorite" aria-pressed={favorites.has(adapter.modelId)}
                   aria-label={`${favorites.has(adapter.modelId)?'Unfavorite':'Favorite'} ${adapter.metadata.name}`}
-                  onClick={()=>onToggleFavorite(adapter.modelId)}>{favorites.has(adapter.modelId)?'★':'☆'}</button>
+                  onClick={()=>onToggleFavorite(adapter.modelId)}>{favorites.has(adapter.modelId)?'★':'☆'}</button></div>
                 <button type="button" className="neo-button compact-control compact-action" onClick={handleCornerAction}
                   aria-label={cornerActionLabel} disabled={isUnavailable||isLoading||!!disabled}>
                   {isLoading?'Loading':isUnavailable?'Unavailable':adapter.isPipeline?'Open':isLoaded?'Unload':stored?'Load':'Download'}
