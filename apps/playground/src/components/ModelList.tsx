@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import {
   ArrowRightUpRegular,
   Camera2Regular,
@@ -43,6 +43,7 @@ interface ModelListProps {
   storedModels?: ReadonlyMap<string, StoredModelSummary>
   searching?: boolean
   modelBase?:string
+  contextInk?: Partial<Record<ModelFamily,CSSProperties>>
   favorites: ReadonlySet<string>
   onToggleFavorite: (id: string) => void
 }
@@ -158,7 +159,7 @@ export default function ModelList({
   selectedModelId,
   loadedModelId,
   storedModels = new Map(),
-  favorites, onToggleFavorite, modelBase='./',
+  contextInk, favorites, onToggleFavorite, modelBase='./',
 }: ModelListProps) {
   const [activeFilter, setActiveFilter] = useState<ModelFilter>('All')
   const [task,setTask] = useState<ModelTask | ''>('')
@@ -243,7 +244,7 @@ export default function ModelList({
 
           const files=modelFileLinks(adapter,modelBase,typeof window==='undefined'?'http://localhost/':window.location.href)
           return (
-            <article key={adapter.modelId} data-eui-context="" className={`model-card compact-model ${FAMILY_CLASS[family]} ${isSelected?'model-card--selected':''}`}>
+            <article key={adapter.modelId} data-eui-context="" style={contextInk?.[family]} className={`model-card compact-model ${FAMILY_CLASS[family]} ${isSelected?'model-card--selected':''}`}>
               <div className="compact-model__main eui-context-row">
                 <span className="compact-model__icon" aria-hidden="true"><FamilyGlyph adapter={adapter} family={family} className="h-4 w-4"/></span>
                 <button type="button" className="compact-model__name" title={adapter.metadata.name} onClick={()=>onSelect(adapter,task||undefined)} aria-pressed={isSelected} disabled={disabled}

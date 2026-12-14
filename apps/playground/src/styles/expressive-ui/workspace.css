@@ -481,3 +481,33 @@
 @media (prefers-reduced-motion: reduce) {
   [data-eui-workspace="quiet"] :is(.eui-context-actions,.eui-workspace-composer,.eui-nav-item,.eui-workspace-tab) {transition:none;animation:none;}
 }
+
+/* Colorway-inspired coordinated density, deliberately opt-in. Font scale and
+   density are independent; the touch floor never shrinks with either. */
+[data-eui-workspace="quiet"][data-eui-density] {
+  --eui-density-factor:1;
+  --eui-density-text:calc(13px * var(--eui-font-scale, 1));
+  --eui-density-small:calc(11px * var(--eui-font-scale, 1));
+  --eui-density-padding:calc(6px * var(--eui-density-factor));
+  --eui-density-gap:calc(4px * var(--eui-density-factor));
+  --eui-density-icon:max(16px,calc(var(--eui-density-text) * 1.25));
+  --eui-density-control:max(28px,calc(var(--eui-density-text) * 1.45 + 2 * var(--eui-density-padding)));
+  --eui-density-header:calc(var(--eui-density-control) + 2 * var(--eui-density-gap) + 2px);
+  --eui-density-touch:44px;
+  --eui-topbar-size:var(--eui-density-header);
+}
+[data-eui-workspace="quiet"][data-eui-density="compact"] {--eui-density-factor:.67;}
+[data-eui-workspace="quiet"][data-eui-density="comfortable"] {--eui-density-factor:1.5;}
+[data-eui-workspace="quiet"][data-eui-density] :is(.eui-nav-item,.eui-workspace-tab) {
+  min-height:var(--eui-density-control);font-size:var(--eui-density-text);padding-inline:calc(var(--eui-density-padding) + 2px);
+}
+[data-eui-workspace="quiet"][data-eui-density] .eui-context-row {gap:var(--eui-density-gap);}
+[data-eui-workspace="quiet"][data-eui-density] .eui-rail .eui-nav-item {padding:0;min-height:42px;}
+@media(pointer:coarse) {
+  [data-eui-workspace="quiet"][data-eui-density] :is(.eui-nav-item,.eui-workspace-tab,.eui-rail .eui-nav-item) {min-height:max(var(--eui-density-control),var(--eui-density-touch));}
+}
+/* Optional contrast-fit foregrounds are owned by the consuming theme adapter. */
+[data-eui-workspace="quiet"] :is(.eui-nav-item,.eui-workspace-tab) {color:var(--eui-ink-context-muted,var(--eui-muted));}
+[data-eui-workspace="quiet"] :is(.eui-nav-item,.eui-workspace-tab):is(:hover,[aria-current="page"],[aria-selected="true"],[data-selected="true"]) {color:var(--eui-ink-context-text,var(--eui-text));}
+[data-eui-workspace="quiet"] .eui-workspace-composer {color:var(--eui-ink-context-composer,var(--eui-text));}
+[data-eui-workspace="quiet"] .eui-workspace-composer:focus-within {border-color:var(--eui-ink-context-focus,var(--eui-context-outline-strong));}

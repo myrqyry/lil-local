@@ -382,3 +382,43 @@ h1,h2,h3 { letter-spacing:-.025em; }
 @media (pointer:coarse) {
  .integrated-lab .compact-favorite,.integrated-lab .compact-action,.integrated-lab .filter-chip {min-height:44px;min-width:44px;}
 }
+
+/* Colorway-style density and per-surface foreground roles. The native
+   theme itself is not imported; the palette and execution semantics stay local. */
+.integrated-lab {--eui-context-link-seed:var(--color-secondary);--lil-header-height:var(--eui-density-header);font-size:var(--eui-density-text);}
+.integrated-lab .integrated-header {min-height:var(--eui-density-header);gap:var(--eui-density-gap);padding:var(--eui-density-gap) 12px;}
+.integrated-lab .integrated-brand {font-size:calc(var(--eui-density-text) + 2px);}
+.integrated-lab .integrated-brand img {width:calc(var(--eui-density-icon) + 8px);height:auto;}
+.integrated-lab .integrated-session {font-size:var(--eui-density-small);color:var(--eui-ink-context-muted,var(--eui-muted));}
+.integrated-lab .workspace-appearance {display:flex;align-items:center;gap:var(--eui-density-gap);flex:none;}
+.integrated-lab .workspace-appearance select {font-size:var(--eui-density-small);min-height:var(--eui-density-control);padding-inline:6px;max-width:100%;border-color:var(--eui-context-outline);background:var(--eui-context-surface);color:var(--eui-ink-context-text,var(--eui-text));}
+.integrated-lab .integrated-catalog {top:var(--lil-header-height);max-height:calc(100dvh - var(--lil-header-height));padding:var(--eui-density-padding) 10px;}
+.integrated-lab .integrated-tool {min-height:calc(100dvh - var(--lil-header-height));scroll-margin-top:var(--lil-header-height);}
+.integrated-lab .compact-model {padding:var(--eui-density-padding) 8px;}
+.integrated-lab .compact-model__main {gap:var(--eui-density-gap);}
+.integrated-lab .compact-model__icon {--lil-icon-plate:calc(var(--eui-density-icon) + 2 * var(--eui-density-padding));width:var(--lil-icon-plate);height:var(--lil-icon-plate);color:var(--eui-ink-context-icon,var(--model-type));}
+.integrated-lab .compact-model__icon svg {width:var(--eui-density-icon);height:var(--eui-density-icon);}
+.integrated-lab .compact-model__name {font-size:var(--eui-density-text);color:var(--eui-ink-context-text,var(--eui-text));}
+.integrated-lab .compact-model__tags {font-size:var(--eui-density-small);color:var(--eui-ink-context-accent,var(--model-type));}
+.integrated-lab .compact-model__meta {font-size:var(--eui-density-small);margin-inline-start:calc(var(--eui-density-icon) + 2 * var(--eui-density-padding) + var(--eui-density-gap));color:var(--eui-ink-context-muted,var(--eui-muted));}
+.integrated-lab .compact-model .asset-link {font-size:var(--eui-density-small);color:var(--eui-ink-context-link,var(--color-secondary));}
+.integrated-lab .compact-favorite {min-width:var(--eui-density-control);min-height:var(--eui-density-control);color:var(--eui-ink-context-muted,var(--eui-muted));}
+.integrated-lab .compact-favorite[aria-pressed="true"] {color:var(--eui-ink-context-link,var(--color-secondary));}
+.integrated-lab .compact-control,.integrated-lab .filter-chip,.integrated-lab .catalog-task-row select,.integrated-lab .catalog-toolbar .neo-search {min-height:var(--eui-density-control);font-size:var(--eui-density-small);}
+.integrated-lab .catalog-task-row,.integrated-lab .catalog-task-row select,.integrated-lab .catalog-toolbar .neo-search {font-size:var(--eui-density-text);}
+.integrated-lab .filter-chip {color:var(--eui-ink-context-muted,var(--eui-muted));}
+.integrated-lab .filter-chip[aria-pressed="true"] {color:var(--eui-ink-context-text,var(--eui-text));}
+.integrated-lab .compact-action {color:var(--eui-ink-context-button,var(--eui-text));}
+.integrated-lab .compact-model :focus-visible,.integrated-lab .eui-workspace-composer textarea:focus-visible {outline-color:var(--eui-ink-context-focus,var(--color-primary));}
+.integrated-lab .integrated-tool .tool-heading h1 {font-size:calc(var(--eui-density-text) + 6px);color:var(--eui-ink-context-text,var(--eui-text));}
+.integrated-lab .eui-workspace-composer textarea {font-size:var(--eui-density-text);color:var(--eui-ink-context-composer,var(--eui-text));}
+@media (max-width:760px) {
+ .integrated-lab .integrated-header {flex-wrap:wrap;}
+ .integrated-lab .workspace-appearance {order:1;}
+ .integrated-lab .integrated-layout.has-selection .integrated-catalog {max-height:44dvh;}
+ .integrated-lab .integrated-tool {min-height:0;}
+}
+@media (pointer:coarse) {
+ .integrated-lab :is(.compact-control,.compact-favorite,.filter-chip,.catalog-task-row select,.catalog-toolbar .neo-search,.workspace-appearance select) {min-height:max(var(--eui-density-control),var(--eui-density-touch));}
+ .integrated-lab .compact-favorite {min-width:var(--eui-density-touch);}
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Delete2Regular, StorageRegular } from '@mingcute/react/core-regular'
 import { useModelRunner } from '../hooks/useModelRunner'
 import type { Accelerator } from '../hooks/useModelRunner'
@@ -17,6 +17,7 @@ import {
   type StoredModelInfo,
 } from '../modelStorage'
 import ModelList from './ModelList'
+import {readAppearance,saveAppearance,measureWorkspaceInk,DENSITIES,TEXT_SIZES,type Density,type TextSize} from '../workspaceAppearance'
 import CommunityBrowser from './CommunityBrowser'
 import InputEditor from './InputEditor'
 import ImageInput from './ImageInput'
@@ -91,6 +92,18 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
     modelBase,
     setModelBase,
   } = useModelRunner()
+  const [appearance,setAppearance]=useState(readAppearance)
+  const [ink,setInk]=useState<ReturnType<typeof measureWorkspaceInk>|null>(null)
+  const shellRef=useRef<HTMLDivElement>(null),headerRef=useRef<HTMLElement>(null)
+  useLayoutEffect(()=>{
+    const root=shellRef.current,header=headerRef.current
+    if(!root||!header)return
+    try{setInk(measureWorkspaceInk(root))}catch(error){console.warn('Workspace ink fitting unavailable',error)}
+    const sync=()=>root.style.setProperty('--lil-header-height',`${header.getBoundingClientRect().height}px`)
+    sync();const observer=new ResizeObserver(sync);observer.observe(header)
+    return ()=>observer.disconnect()
+  },[])
+  useEffect(()=>saveAppearance(appearance.density,appearance.textSize),[appearance])
   const [selectedAdapter, setSelectedAdapter] = useState<ModelAdapter | null>(null)
   const [inputValues, setInputValues] = useState<Record<string, unknown>>({})
   const [search, setSearch] = useState('')
@@ -326,10 +339,18 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
   const activeName = loaded && loadedModelId ? adapters.find(a=>a.modelId===loadedModelId)?.metadata.name : undefined
   const sessionLabel = loading ? (operation==='model-load'?'Loading model…':operation==='inference'?'Running inference…':'Checking runtime…') : activeName
   return (
-    <div className="app-shell integrated-lab" data-eui-workspace="quiet">
-      <header className="integrated-header">
+    <div ref={shellRef} className="app-shell integrated-lab" data-eui-workspace="quiet" data-eui-density={appearance.density} data-eui-ink-status={ink?'ready':'fallback'} style={{...ink?.base,'--eui-font-scale':appearance.textSize} as CSSProperties}>
+      <header ref={headerRef} className="integrated-header">
         <div className="integrated-brand"><img src="./favicon.svg" alt=""/><strong>Lil Local</strong></div>
         <span className="integrated-session" aria-live="polite">{sessionLabel ?? 'On-device inference'}</span>
+        <div className="workspace-appearance" aria-label="Workspace appearance">
+          <select aria-label="Workspace density" className="neo-select" value={appearance.density} onChange={e=>setAppearance(a=>({...a,density:e.target.value as Density}))}>
+            {DENSITIES.map(value=><option key={value} value={value}>{value.charAt(0).toUpperCase()+value.slice(1)}</option>)}
+          </select>
+          <select aria-label="Workspace text size" className="neo-select" value={appearance.textSize} onChange={e=>setAppearance(a=>({...a,textSize:e.target.value as TextSize}))}>
+            {TEXT_SIZES.map(value=><option key={value} value={value}>{Math.round(Number(value)*100)}% text</option>)}
+          </select>
+        </div>
         <button type="button" className="neo-button compact-control" aria-expanded={storageOpen} onClick={()=>setStorageOpen(v=>!v)}>Storage · {storageOpen && !inventoryBusy && !inventoryErrors.length ? formatBytes(inventoryTotal)+(hfUnknown+libraryUnknown?'+':'') : 'inspect'}</button>
       </header>
       <div className={`integrated-layout ${selectedAdapter?'has-selection':''}`}>
@@ -430,9 +451,9 @@ export default function ModelRunner({ adapters, renderPipeline }: ModelRunnerPro
             disabled={loading || storageBusy || switching} storageBusy={storageBusy} loadingModelId={downloadingId}
             downloadProgress={downloadingId?downloadProgress:null} selectedModelId={selectedAdapter?.modelId??null}
             loadedModelId={loaded?loadedModelId:null} storedModels={storedModelMap}
-            favorites={favorites} onToggleFavorite={id=>setFavoriteIds(ids=>toggleFavorite(ids,id))} modelBase={modelBase}/>
+            contextInk={ink?.families} favorites={favorites} onToggleFavorite={id=>setFavoriteIds(ids=>toggleFavorite(ids,id))} modelBase={modelBase}/>
         </aside>
-        <main id="model-tool" hidden={!selectedAdapter} className="integrated-tool" data-eui-context="" data-model-family={selectedAdapter ? modelFamily(selectedAdapter) : undefined} aria-label="Model tool">
+        <main id="model-tool" hidden={!selectedAdapter} className="integrated-tool" data-eui-context="" data-model-family={selectedAdapter ? modelFamily(selectedAdapter) : undefined} style={selectedAdapter?ink?.families[modelFamily(selectedAdapter)]:undefined} aria-label="Model tool">
           {selectedAdapter ? <>
             <div className="tool-heading">
               <h1>{catalogTitle(selectedAdapter)}</h1>
