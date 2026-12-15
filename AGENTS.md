@@ -51,6 +51,8 @@ packages/phonon           browser-first ONNX Phonon TTS adapter (24 kHz PCM)
 packages/nemotron-asr     opt-in reusable Nemotron 3.5 ONNX ASR engine, worker and audio frontend
 packages/privacy-filter   opt-in browser-local PII detector (OpenAI Privacy Filter, ONNX)
 packages/sharp-onnx       experimental browser-only ONNX/WebGPU SHARP 3D Gaussian splat adapter
+packages/jeveration       opt-in 512x512 text-to-image and dense scene analysis (sequential ONNX, WebGPU-requested)
+packages/psd2live-player  local WebGL/WASM playback of trusted portable PSD2Live rigs (no bundled character assets)
 apps/playground            React + Vite + Tailwind model lab (the consumer app)
 ```
 
@@ -64,8 +66,11 @@ Product concepts (episodes, OBS, UI) belong in consuming apps, not shared packag
   the packed external-consumer contract and pinned downstream consumers.
 - Preserve legacy browser Cache Storage and OPFS identifiers as aliases for
   existing downloaded assets until an explicit tested data migration exists.
-- All packages: `private: true`, `type: module`, `exports: ".": "./src/index.ts"`.
+- All packages: `private: true`, `type: module`, `exports: ".": "./src/index.ts"`
+  (a few packages also declare named subpaths such as `./verified` or
+  `./scoring`; see each package's `package.json`).
   Packages ship as TypeScript source; there is no per-package build step.
+  Exception: `packages/psd2live-player` tests run with `node --test`.
 - Any package intended for downstream apps must pass `pnpm test:compatibility`.
   Workspace-only dependencies must not leak as `workspace:*` in packed metadata.
 - Tests co-located in `src/*.test.ts` (vitest).

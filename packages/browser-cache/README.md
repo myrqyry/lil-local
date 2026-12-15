@@ -35,8 +35,12 @@ Transformers cache installation/status and repository-scoped maintenance,
 and `createVerifiedPackInstaller()` for small complete runtime packs with
 caller-owned cache names and completion markers. A verification marker is
 not proof that stored bytes were rehashed on every read. The ordinary OPFS
-asset resolver still buffers whole assets; the playground's verified LFM
-streaming cache is a separate Cache Storage path.
+asset resolver still buffers whole assets. The playground's model-library
+Cache Storage path is separate from these package APIs: it streams catalog
+acquisition, stages verified LFM checkpoints and supplies cached files to
+compatible Gemma and Jeveration loaders. See the
+[application storage contract](../../docs/local-execution.md#catalog-acquisition)
+for the exact scope; this package does not export the catalog downloader.
 
 Run `pnpm --filter @lil-local/browser-cache test` and
 `pnpm --filter @lil-local/browser-cache typecheck`. See the

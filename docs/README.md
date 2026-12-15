@@ -13,6 +13,9 @@ model, source, input, browser and device that were tested.
 | Supported public package APIs and single-revision Git pinning | [Package revision policy](package-revision-policy.md) |
 | Substrate architecture and backend qualification boundaries | [Web substrates](web-substrates.md) |
 | Worker execution, session evidence, storage and retirement | [Local execution guide](local-execution.md) |
+| Download, resume, cache reuse and pipeline-specific acquisition | [Catalog acquisition](local-execution.md#catalog-acquisition) |
+| Density, text scale and contextual contrast | [Expressive UI styles](../apps/playground/src/styles/expressive-ui/README.md) |
+| Catalog and workspace smoke tests without large model weights | [Browser checks](local-execution.md#catalog-and-workspace-browser-checks) |
 | Ten priority enhancement MVPs and actual qualification | [2026-12-10 verification matrix](verification/2026-12-10-priority-enhancements.md) |
 | **Real full Gemma E2B image/audio WebGPU browser inference; optimized web export limits** | [Gemma 4 browser qualification](verification/2026-11-08-gemma4-browser-integration.md) |
 | Historical consolidation, retained commits and unmerged branches | [Mainline reconciliation](verification/2026-11-07-mainline-reconciliation.md) |
@@ -24,7 +27,22 @@ model, source, input, browser and device that were tested.
 
 ## Gemma 4 browser integration
 
-The normal model list now includes **Gemma 4 · Browser Inference** for full E2B multimodal and optimized E2B/E4B text through the existing LiteRT-LM worker, with locally hosted exact-version WASM and optional official SHA-pinned WebGPU model files. Both models completed actual text inference in Chromium. The later full E2B model (2.59 GB) also passed native image recognition and WAV transcription through Lil Local's actual Chromium UI, configured with GPU vision and CPU audio. The older failure belonged to smaller optimized text-only checkpoint files, not the full model. The Gemma panel now offers full E2B image/WAV controls alongside the smaller text-only options. [Read the exact model/backend evidence and reproduction commands](verification/2026-11-08-gemma4-browser-integration.md).
+The catalog exposes five distinct Gemma variants using the local LiteRT-LM
+0.19.0 worker and matching self-hosted WASM. Qualification applies to the
+exact artifact and environment, not the model family as a whole.
+
+| Variant | Evidence | Managed download |
+| --- | --- | --- |
+| Full E2B (2.59 GB) | Text, image and WAV in Chromium with GPU vision and CPU audio | Yes |
+| E4B GPU (3.31 GB) | Text, multi-turn history, PNG and WAV on NVIDIA Turing WebGPU | Yes |
+| E2B Web / E4B Web | Text and multi-turn history; no qualified image/audio | Yes |
+| Full E4B (3.66 GB) | Experimental; recorded native load abort | No |
+
+[Full E2B and text-only Web evidence](verification/2026-11-08-gemma4-browser-integration.md),
+[E4B GPU evidence](verification/2026-11-18-gemma4-e4b-gpu.md) and
+[full E4B limitation](verification/2026-11-17-gemma4-full-e4b.md) record the
+exact model/backend observations. Catalog downloads are distinct from
+loading a model; see [acquisition](local-execution.md#catalog-acquisition).
 
 ## Live Vision and segmentation
 
@@ -78,8 +96,9 @@ Gaussian-splat or navigable world.
 
 [Depth Scene usage, GLB contracts and Image Blaster interoperability](verification/2026-12-12-depth-scene.md)
 
-## Other recently qualified or candidate capabilities
+## Other qualified or candidate capabilities
 
+- [Jeveration package and acquisition guide](../packages/jeveration/README.md) — local generation, editing and dense maps; pinned base download and local bundle import
 - [Jeveration ONNX candidate](verification/2026-12-10-jeveration-candidate.md) — reusable browser package and worker; standalone native CUDA image qualification (~4.5 s on RTX 2070 SUPER)
 - [Jeveration conditional generation](verification/2026-12-11-jeveration-conditional.md) — native-derived model assets, five generation and three scene-analysis modes, real Chromium acceptance
 
@@ -109,14 +128,16 @@ pnpm test:slimsam:browser /path/to/input.png 360 170
 `pnpm verify` tests types, unit contracts, package boundaries,
 packed external consumption, conversion assets, qualification contracts
 and production bundles. It does **not** itself run all large model weights.
-Browser smokes intentionally download upstream test references or model
-weights; offline execution requires those assets to be supplied/cached,
+Real-model browser smokes can download upstream test references or model
+weights; the [catalog and workspace checks](local-execution.md#catalog-and-workspace-browser-checks)
+use small fixtures or no model weights. For real-model workflows, offline
+execution requires those assets to be supplied/cached,
 with matching runtime files served locally. Inference is local after load;
 an initial network download is not equivalent to remote inference.
 
 ## Branches and historical evidence
 
-The [2026-11-07 mainline audit](verification/2026-11-07-mainline-reconciliation.md) records the original 19-commit fast-forward. **The active Lil Local branch list now contains only `master`**, locally and on GitHub, with one worktree. All 26 retired topic-branch tips are reachable via one published annotated archive tag. The three unqualified Gemma stage commits also have their own archive tags. No unverified work was merged. The [disposition and recovery ledger](archive/2026-11-08-experiment-dispositions.md) and [former branch inventory](archive/2026-11-08-remote-branch-inventory.md) preserve what was actually done.
+The [2026-11-07 mainline audit](verification/2026-11-07-mainline-reconciliation.md) records the original 19-commit fast-forward. The archived audit records `master` as the active branch at the time of reconciliation. All 26 retired topic-branch tips are reachable via one published annotated archive tag. The three unqualified Gemma stage commits also have their own archive tags. No unverified work was merged. The [disposition and recovery ledger](archive/2026-11-08-experiment-dispositions.md) and [former branch inventory](archive/2026-11-08-remote-branch-inventory.md) preserve what was actually done.
 
 The audit's `origin/master` ahead/behind observations are a historical
 snapshot before publication. Use `git fetch origin` and

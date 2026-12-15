@@ -15,9 +15,10 @@ that app is built from.
 The distinctive premise (from `README.md`): **prove a capability once, package
 it once, and consume it everywhere**, instead of rebuilding browser inference
 plumbing in every app. The intended workflow is deliberately boring — browse
-models without triggering a download, explicitly download and load the model
-you want, observe which backend actually resolved, run preflight and real
-inference, then capture enough evidence to reuse that working path elsewhere.
+models without triggering a download, explicitly acquire required files, load
+the model or open its dedicated workspace, observe the resolved backend,
+run inference and capture evidence for reuse. The [local execution guide](../docs/local-execution.md)
+owns the acquisition, storage and runtime contracts.
 
 Coverage spans text generation, retrieval, speech, audio, vision, OCR, image
 embeddings, and video classification.
@@ -52,7 +53,9 @@ dated verification records preserve historical intent/evidence.
   `myrqyry/lil-local`. The scope was deliberately renamed alongside branding;
   downstream consumers must migrate all pins together.
 - Packages ship TypeScript source: no per-package build step,
-  `exports: ".": "./src/index.ts"`, all `private: true` and `type: module`.
+  `exports: ".": "./src/index.ts"` (plus named subpaths such as `./verified`
+  or `./scoring` where declared), all `private: true` and `type: module`.
+  Exception: `packages/psd2live-player` tests run with `node --test`.
 - A package is only part of the supported downstream surface when
   `pnpm test:compatibility` can pack, install, type-check, and build it from its
   public entrypoint. Workspace-only dependencies must not leak as `workspace:*`
@@ -80,11 +83,16 @@ Dependency flow: `inference-core → runtime-litert → model packages → playg
   the opt-in `vision-mediapipe` nine MediaPipe frame tasks (including Selfie
   foreground confidence, BlazeFace/face/gesture/pose/object/classifier/holistic/
   semantic) plus separate MagicTouch still-image selection,
-  `text-mediapipe` local language detection (MediaPipe Tasks Text 1.2.2),
+  `text-mediapipe` local language detection (MediaPipe Tasks Text 1.2.3),
   `audio-mediapipe` sound/ASR/TTS,
   `nemotron-asr` opt-in ONNX worker and audio preprocessing (extracted from the original playground path),
   and `retrieval-mediapipe` universal embedding/index substrates,
-  and the custom-WebGPU `pix2pix-webgpu` image-translation candidate.
+  the custom-WebGPU `pix2pix-webgpu` image-translation candidate,
+  `decision-onnx`, `embedding-litertlm`, `jeveration`, `moderation`,
+  `phonon`, `privacy-filter`, `sharp-onnx`, `react-litert`, and
+  `psd2live-player` (local WebGL/WASM PSD2Live rig playback; no bundled
+  character assets). `audio8-tts` is a pinned asset/provenance profile,
+  not an inference-ready engine.
 - `packages/browser-cache` — browser-side model/tensor cache.
 - `apps/playground` — the consumer app (React + Vite + Tailwind).
 - `examples/` — minimal consumer examples, deliberately small.
@@ -106,7 +114,7 @@ Where authority lives (do not duplicate these):
 
 | Command | Meaning |
 | --- | --- |
-| `pnpm verify` | CI gate: typecheck + test + boundaries + compatibility + conversion assets + qualification + build |
+| `pnpm verify` | CI gate: typecheck + test + WebGPU kernel probe + boundaries + compatibility + conversion assets + qualification + build |
 | `pnpm test:boundaries` | Package dependency rules (examples → public entrypoints, inference-core independence, playground → runtime-litert) |
 | `pnpm test:compatibility` | Pack and consume the supported external surface |
 | `pnpm test:conversion-assets` | Validate pinned conversion recipes and candidate-evidence boundaries |

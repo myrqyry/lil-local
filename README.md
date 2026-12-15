@@ -14,7 +14,7 @@ everywhere** instead of rebuilding browser inference plumbing in every app.
 Lil Local is built around a deliberately boring workflow:
 
 1. browse models without triggering a download
-2. explicitly download and load the model you actually want
+2. explicitly acquire the model you want, then load it or open its workspace
 3. see which backend really resolved
 4. run preflight and real inference
 5. capture enough evidence to reuse that working path elsewhere
@@ -22,22 +22,41 @@ Lil Local is built around a deliberately boring workflow:
 The workspace covers text, retrieval, speech, audio, vision, OCR, image
 embeddings, video classification, and related local inference workloads.
 
-## What is on `master`
+## Model workspaces and qualification
 
-The current mainline includes the previously scattered MediaPipe, Audio8
-candidate, SlimSAM-77 and Live Vision model work. Those features were
-consolidated by **fast-forward**, preserving their original Git commits and
-verification records. This is source integration, **not** a claim that all
-models have passed real-device inference.
+The model catalog includes reusable MediaPipe, LiteRT, ONNX and task-specific
+workspaces. Source integration and catalog registration do not establish
+real-device inference qualification.
 
-| Workspace / capability | Current evidence |
+| Workspace / capability | Evidence |
 | --- | --- |
-| **Live Vision** | Existing opt-in webcam / still-image UI with nine MediaPipe frame processors (including the Selfie Segmenter) and Depth Anything V2 Small as a tenth option. Real Chromium output verified for the two new models. |
-| **Depth Anything V2 Small** | Pinned ONNX, Q8/WASM: real browser depth output. One observed CPU frame took **2,636 ms**; FP16/WebGPU is selectable but **not yet qualified**. |
+| **Live Vision** | Opt-in webcam / still-image UI with nine MediaPipe frame processors (including Selfie Segmenter) and Depth Anything V2 Small as a tenth option. Real Chromium output verified for Selfie and Q8 depth. |
+| **Depth Anything V2 Small** | Pinned ONNX, Q8/WASM: real browser depth output. One observed CPU frame took **2,636 ms**; FP16/WebGPU is selectable but unqualified. |
 | **Interactive masks** | MediaPipe MagicTouch V2 browser-qualified for still-image strokes; separate optional quantized SlimSAM-77 library path with real browser mask output. Neither is a verified real-time segmentation tracker. |
-| **Audio / text / retrieval** | Reusable MediaPipe, LiteRT, and ONNX packages with per-model qualification records; Audio8 remains a **candidate manifest**, not a ready TTS engine. |
+| **Audio / text / retrieval** | Reusable MediaPipe, LiteRT and ONNX packages with per-model qualification records; Audio8 is a **candidate manifest**, not a ready TTS engine. |
 
-**Gemma 4 E2B/E4B is integrated into the existing browser playground** with a dedicated local WebGPU inference card, an exact pinned full E2B manifest and separately pinned optimized web-model manifests, a classic LiteRT-LM 0.19 worker, and self-hosted matching WASM. **Both E2B and E4B generated text and remembered an arbitrary code across two native turns in real Chromium inference**, using locally SHA-256-verified model files (2.01 GB/2.97 GB). The same browser screen now has New chat, an optional thinking toggle (real E2B inference verified), a multi-turn transcript, and native session token counts. The tested SDK returned zero prefill/decode speed readings, which the UI honestly labels unavailable. The complete, SHA-verified 2.59 GB E2B model has now passed **real image and audio inference through Lil Local's own browser screen**, using GPU vision and CPU audio: Yellow from a yellow PNG and banana from a spoken 16 kHz WAV. The earlier failures apply only to the smaller optimized -web/-gpu exports, whose encoder submodels are absent. The full E2B image/WAV controls are available; optimized E2B/E4B remain text-only. [Real model evidence, limitations, and reproduction](docs/verification/2026-11-08-gemma4-browser-integration.md). Historical branch tips remain recoverable as archive tags; only `master` is active. [Archive and history](docs/archive/2026-11-08-experiment-dispositions.md).
+**Gemma 4** uses the local LiteRT-LM 0.19.0 classic worker with matching
+self-hosted WASM. Full E2B (2.59 GB) and E4B GPU (3.31 GB) have recorded
+text, image and WAV inference with GPU vision and CPU audio; the distinct
+2.01 GB E2B Web and 2.97 GB E4B Web artifacts are text-only. The full
+E4B (3.66 GB) artifact is experimental: recorded browser loading aborts.
+The panel provides chat history, a New chat control, optional thinking
+and native token counts; zero speed readings are reported as unavailable.
+See [Gemma variant evidence](docs/README.md#gemma-4-browser-integration)
+for device/input limits. Catalog acquisition and local-file loading are
+separate paths; downloading a checkpoint does not qualify inference.
+
+### Jeveration: local image generation and scene analysis
+
+Use **Download** on the Jeveration catalog row to acquire the 35 pinned
+base files (6,257,180,430 bytes), or open its workspace and select a matching
+local model directory. A complete base download supplies the generation
+worker without a directory selection in split-folder mode. Conditional
+editing requires the additional local conditional assets; segmentation,
+depth and normal prediction require the dense assets and shared vision
+encoder. The complete 74-file bundle is an alternative local import path.
+See the [Jeveration package guide](packages/jeveration/README.md#playground-acquisition)
+for exact folder requirements and evidence limits.
 
 ### Jeveration: optional pixel-art restoration
 
@@ -182,38 +201,58 @@ synthetic fixtures; mask ranking can differ between backends.
 
 ## What it provides
 
-The ten prioritized lifecycle, integrity, evidence, storage and responsiveness
-improvements are implemented at MVP scope. See the [current execution and
+The execution, integrity, evidence, storage and responsiveness contracts
+cover the workspaces specified in their qualification records. See the [current execution and
 storage guide](docs/local-execution.md) and [dated qualification matrix](docs/verification/2026-12-10-priority-enhancements.md)
 for exact coverage and outstanding qualification.
 
 ### Lil Local model library
 
-The playground is a model launcher rather than a click-to-download catalog.
+The catalog separates model inspection, asset acquisition and inference.
 
-- selecting a model is side-effect free
-- downloads happen only from an explicit model action
-- downloaded assets are tracked in Lil Local's own browser Cache Storage library
-- downloaded bytes and compiled in-memory state are treated separately
-- Production explicit-WASM audio/text adapters use a classic worker for model execution and preprocessing; session proof records worker versus direct execution. Other backend/adapter paths and development or no-Worker environments retain direct execution.
-- Local storage inventories the model library, OPFS and Transformers cache on demand, reports unknown sizes and quota estimates, and offers confirmed scoped removal without migrating legacy keys.
-- generic LiteRT, Gemma 4, Pix2Pix and D1 explicit loads share a page-local residency guard that waits for the previous covered workspace retirement before loading; this is not a guarantee of physical GPU memory reclamation.
-- generic LiteRT, Pix2Pix and D1 decision workspaces export unified schema-v2 session JSON after inference, with observed timings, available browser capabilities and model provenance; the original LiteRT v1 export remains available. Receipts are local downloads, not durable qualification or GPU-placement proof.
-- a stored model can be loaded again without redownloading
-- models can be unloaded from memory without deleting their downloaded assets
-- individual stored models can be removed, or the managed model library can be cleared
-- model cards expose a plain-language description before the technical details
-- model-family color and icons provide quick visual orientation without replacing the model name
+- Browse, search, filter and favorite models without initiating a download.
+- **Download** acquires required model files without initializing inference
+  for ordinary LiteRT graphs, the six LFM variants, four Gemma variants
+  and Jeveration's base bundle. **Resume** reuses completed files after
+  interruption; **Cancel download** stops the active acquisition. A partial
+  managed download does not count as a complete download.
+- **Open** selects a workspace; downloaded ordinary graphs offer **Load**
+  and loaded ordinary graphs offer **Unload**. Dedicated pipelines without
+  an acquisition plan retain their own load/import workflow. Unavailable
+  entries remain inspectable but cannot be loaded.
+- The **Downloaded** filter uses managed completion state where a plan is
+  available; catalog evidence labels describe qualification, not cache state.
+- Browser Cache Storage tracks acquired model assets separately from compiled
+  in-memory state. Storage inspection covers model-library, OPFS and
+  Transformers caches, including unknown sizes and confirmed scoped removal.
+- Production explicit-WASM audio/text adapters use a classic worker for model
+  execution and preprocessing; other backend/adapter paths and development
+  or no-Worker environments retain direct execution.
+- Generic LiteRT, Gemma 4, Pix2Pix, D1 and Jeveration share page-local
+  residency admission; the guard waits for covered work to retire and does
+  not guarantee physical GPU memory reclamation.
+- Generic LiteRT, Pix2Pix and D1 export unified schema-v2 session JSON
+  after inference; the original LiteRT v1 export remains available. Receipts
+  do not promote durable qualification or establish GPU placement.
 
-Special multi-graph experiences such as Qwen3-TTS, the Gemma 4 browser text workspace, and the LFM pipeline page
-also require an explicit load/prepare action instead of doing heavy runtime work just
-because the page was opened. The LFM2.5 Instruct and Thinking text cards now stage their
-pinned checkpoints in the existing model library using streaming SHA-256 verification
-before native loading. Subsequent loads reuse committed bytes; cache hits trust the
-stored verification marker and byte metadata. The first load waits for persistence
-and verification, rather than teeing a network stream into an unbounded second queue.
-If browser storage is unavailable, explicitly uncheck Save verified download to use
-the previous uncached, pinned-URL streaming path (without a SHA-256 verdict).
+The [local execution and storage guide](docs/local-execution.md#catalog-acquisition)
+explains exact download coverage, cache identity, pinned integrity checks,
+quota handling, LFM's **Save verified download** option and specialized
+pipeline limitations.
+
+### Workspace appearance
+
+The header offers **Workspace density** (Compact, Normal, Comfortable) and
+**Workspace text size** (100%, 110%, 120%). Normal and 100% are the defaults;
+preferences persist in local browser storage. Density coordinates catalog
+controls, icons and spacing, while text size scales the workspace's text
+roles independently. Model-family colors follow the selected tool, with
+state-specific contrast fitting and a quiet workspace surface treatment.
+Favorites reveal on pointer hover or keyboard focus and remain visible when
+starred or on touch devices. Primary actions remain visible. Covered touch
+controls retain a 44px minimum height; the Gemma composer responds to focus.
+See the [styling contract](apps/playground/src/styles/expressive-ui/README.md)
+for implementation scope and verification.
 
 ### Lil Local guide
 
@@ -364,7 +403,7 @@ in consuming applications rather than in the shared runtime packages.
 | `packages/depth-estimation` | `@lil-local/depth-estimation` | Canonical `DepthFrame`; existing depth pipelines plus pinned Depth Anything V2 Q8/WASM and experimental FP16/WebGPU |
 | `packages/image-segmentation` | `@lil-local/image-segmentation` | Face parsing, SAM 2.1, opt-in quantized SlimSAM-77 point selection and U²-Net foreground-matte candidate |
 | `packages/decision-onnx` | `@lil-local/decision-onnx` | Opt-in D1 Omni ONNX WebGPU text-decision slice |
-| `packages/jeveration` | `@lil-local/jeveration` | Opt-in 512x512 text-to-image, sequential ONNX WebGPU-requested execution |
+| `packages/jeveration` | `@lil-local/jeveration` | Opt-in 512×512 text-to-image and conditional generation, still-image scene analysis, sequential ONNX WebGPU-requested execution |
 | `packages/pix2pix-webgpu` | `@lil-local/pix2pix-webgpu` | Opt-in Rust/Wasm custom WebGPU Pix2Pix U-Net 256 image translation |
 | `packages/embedding-litertlm` | `@lil-local/embedding-litertlm` | Opt-in LiteRT-LM EmbeddingGemma 2 WebGPU text embeddings |
 | `packages/react-litert` | `@lil-local/react-litert` | React bindings for the managed LiteRT runtime |
@@ -507,6 +546,9 @@ qualification is a separate evidence-producing step; see [Verification philosoph
 | `pnpm test:slimsam:browser <image> <x> <y>` | Opt-in real-browser SlimSAM point-mask probe on caller-supplied image |
 | `pnpm test:audio:browser` | MediaPipe YAMNet browser inference smoke |
 | `pnpm test:compatibility` | Pack and consume the supported external package surface |
+| `pnpm test:phonon-external` | Packed external-consumer check for `@lil-local/phonon` |
+| `pnpm test:privacy-filter-external` | Packed external-consumer check for `@lil-local/privacy-filter` |
+| `pnpm test:sharp-external` | Packed external-consumer check for `@lil-local/sharp-onnx` |
 | `pnpm test:conversion-assets` | Validate pinned conversion recipes and candidate-evidence boundaries |
 | `pnpm test:qualification` | Run deterministic runtime-qualification contract tests |
 | `pnpm test:webgpu-kernel-probe` | Test WebGPU matmul workgroup-selection heuristics (fail closed on inaccurate output) |
@@ -514,7 +556,12 @@ qualification is a separate evidence-producing step; see [Verification philosoph
 | `pnpm probe:webgpu-matmul` | Opt-in real-Chromium WebGPU matmul microkernel probe; measurement only, not an execution provider |
 | `pnpm test:watch` | Watch-mode tests for the playground |
 | `pnpm typecheck` | Type-check all workspace projects |
+| `node scripts/catalog-download-browser-smoke.mjs` | Catalog acquisition, persistence and invalid pinned-response rejection in Chromium using small fixtures |
+| `node scripts/workspace-style-browser-smoke.mjs` | Chromium workspace geometry, contrast and interaction checks |
 | `pnpm verify` | Typecheck + tests + WebGPU kernel probe + boundaries + compatibility + conversion assets + qualification contracts + builds |
+
+The two catalog/workspace smoke scripts require a locally served build and
+Chromium; see [browser smoke commands and environment variables](docs/local-execution.md#catalog-and-workspace-browser-checks).
 
 Conversion inputs and candidate evidence live under `conversion/`. Android
 CompiledModel observations can guide what Lil Local tries next, but they do not
@@ -612,8 +659,9 @@ The repository separates:
 - manual audible/visual verification where appropriate
 
 Lil Local makes the same distinction in adapter metadata. Every adapter has
-an evidence level; adapters without an explicit `verification` record are shown
-as **Registered** rather than implicitly treated as working.
+an evidence level; available adapters without an explicit `verification` record display
+`registered` rather than implicitly claiming working inference. Unavailable
+entries suppress the catalog evidence label.
 
 The levels are monotonic claims about captured evidence:
 
@@ -668,16 +716,11 @@ create a gratuitous package-API migration.
 See [Package revision policy](docs/package-revision-policy.md) for the exact
 pinning rules and the supported compatibility surface.
 
-The downstream local-inference stack is now exercised as an actual packed
-external consumer, not merely as workspace imports. The compatibility gate
-covers:
-
-- runtime contracts + LiteRT lifecycle: `inference-core`, `runtime-litert`
-- browser asset persistence: `browser-cache`
-- local language generation: `text-gen`
-- embeddings and RAG primitives: `encoder`, `retrieval`
-- speech generation: `kokoro`, `qwen3-tts`
-- reusable image/video inference packages
+The downstream local-inference stack is exercised as an actual packed
+external consumer, not merely as workspace imports. See
+[Package revision policy](docs/package-revision-policy.md) for the exact
+set of packages and subpaths the compatibility harness packs, installs,
+type-checks, and builds.
 
 Packages remain `private: true` because they are not registry releases. They are
 still intentionally consumable through SHA-pinned Git `path:` dependencies;
@@ -710,8 +753,9 @@ actually work in this environment, on this backend, with evidence?**
 
 ## License
 
-Shared packages are currently licensed under Apache-2.0 as declared by their
-package manifests.
+Shared packages are licensed as declared by their package manifests
+(mostly Apache-2.0; `@lil-local/nemotron-asr` and
+`@lil-local/psd2live-player` are MIT).
 
 ## GPU verification
 

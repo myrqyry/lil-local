@@ -38,7 +38,7 @@ manifest lists 35 files, 6,257,180,430 bytes total. No downloads happen on
 construction. The reader must transfer ownership of returned bytes; do not
 mutate them while the request is active. The package checks every read
 against the exact pinned size and SHA-256 or Git blob hash, and refuses
-unknown paths. The package does not provide a cache/downloader yet. The
+unknown paths. Acquisition and cache policy belong to the host. The
 caller must configure ORT's local WASM files and prevent unintended network
 access in its environment. ORT can place individual shape/other operations
 outside the preferred provider; the returned receipt reports **requested**
@@ -57,6 +57,32 @@ negative prompt, CFG or diffusion steps.
 The seed is an unsigned 32-bit integer. The upstream browser RNG aliases
 0 and 1 and differs from PyTorch's RNG. Model and tokenizer revisions
 are pinned; no cross-platform determinism or general quality claim.
+
+## Playground acquisition
+
+The playground catalog's **Download** action acquires the base manifest
+from `JEVERATION_MODEL_ID` at `JEVERATION_MODEL_REVISION`, with the exact
+logical file paths, lengths and SHA-256 or Git blob SHA-1 pins. The model
+library commits complete files; **Resume** reuses matching committed files.
+No inference starts during acquisition. The complete 35-file base is
+6,257,180,430 bytes (approximately 6.26 GB); allow space for browser storage.
+
+Open the workspace in its default split-folder mode. A complete base cache
+can supply the worker without selecting the **Local model directory**.
+An explicitly selected valid base directory takes precedence. The worker
+reads cached base files by manifest path; the session still checks the
+bytes on read. Local selections are session-local; downloaded files are
+browser-origin storage. Complete-bundle mode requires the 74-file local
+bundle rather than the cached base alone.
+
+Conditional editing still requires the three local conditional directories;
+scene analysis requires local dense backbone/heads and conditional vision.
+The base cache can supply shared base files for those modes in split-folder
+mode. The catalog does not download the conditional or dense components.
+See [catalog acquisition](../../docs/local-execution.md#catalog-acquisition)
+for cancellation, storage and integrity behavior. Full-size catalog download
+and inference from that cache path are not covered by the small-fixture
+browser smoke; the local-file inference evidence remains separate.
 
 ## Conditional generation
 

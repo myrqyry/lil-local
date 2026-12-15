@@ -2,12 +2,13 @@
 
 Lil Local is a local-first **web inference qualification lab**, not a promise that every model format runs through LiteRT. A *substrate* is the model execution engine/loader; an *execution backend* is where that engine requests computation (WebGPU, WebNN, or WASM). Neither is the format (GGUF, ONNX, TFLite) or the model's task ABI.
 
-## What exists now
+## Supported paths and candidates
 
 | Path | Current scope | Shared substrate runner? |
 | --- | --- | --- |
 | LiteRT.js | Existing managed model packages, WebGPU/WebNN/WASM selection, caching, preflight, scheduler, telemetry | Managed runtime retained; playground explicit-WASM audio/text worker path shares it with direct execution |
 | ONNX Runtime Web | Pinned D1 Omni 600M Q8 text-only decision path, explicitly WebGPU-requested | **Yes**, via `d1OnnxSubstrate` in the playground |
+| ONNX Runtime Web / Jeveration | Pinned local 512×512 generation, conditional editing and dense maps; sequential graph sessions, WebGPU requested | Dedicated `JeverationSession` and playground worker with shared admission; [host acquisition](../packages/jeveration/README.md#playground-acquisition) |
 | ONNX Runtime Web / Apple SHARP | Opt-in raw-predictor single-image → 3D Gaussian PLY. Model weights not bundled; hardware execution unqualified. | **Yes**, via public `@lil-local/sharp-onnx` / `createSharpSubstrate` |
 | Transformers.js / ONNX Depth Anything V2 Small | Revision-pinned Q8/WASM depth with actual Chromium inference and a normalized `DepthFrame`; FP16/WebGPU selection exists but is not yet runtime-qualified. | **Yes**, via public `@lil-local/depth-estimation` / `createDepthAnythingV2Substrate` |
 | MediaPipe Tasks Vision | Nine opt-in frame processors including SHA-verified Selfie foreground mask; independent still-image MagicTouch session. | **Yes**, via public `@lil-local/vision-mediapipe` |
@@ -45,10 +46,14 @@ The runner does not guarantee interruption of a loader that ignores `AbortSignal
 ## Playground execution and residency
 
 The app owns a page-local exclusive residency lease for generic LiteRT,
-Gemma 4, Pix2Pix and D1. Covered loads wait for retirement, not for an
+Gemma 4, Pix2Pix, D1 and Jeveration. Covered loads wait for retirement, not for an
 estimated VRAM budget. Production explicit-WASM audio/text adapters execute
 in a classic worker using the same managed runtime as the direct path.
 See [local execution](local-execution.md) for routing and limitations.
+The playground owns [catalog acquisition](local-execution.md#catalog-acquisition);
+constructing a substrate does not acquire assets. Jeveration uses a dedicated
+admitted worker and host-supplied verified assets rather than the generic
+LiteRT graph loader.
 
 ## LiteRT-LM JS / WASM compatibility
 
@@ -69,7 +74,7 @@ that remains an asset-alignment receipt, not model inference. See
 `docs/verification/2026-10-18-litertlm-wasm-alignment.md`. The current
 runtime version is `0.19.0`, not `0.18.1`.
 
-## Recent shared model wrappers
+## Shared model wrappers
 
 The [Live Vision model receipt](verification/2026-11-07-controlnet-models.md)
 qualifies a *real inference path* for the SHA-pinned Selfie Segmenter and

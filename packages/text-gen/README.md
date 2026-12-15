@@ -12,7 +12,14 @@ so retries can obtain a fresh stream. The factory receives the load AbortSignal.
 verified local persistence before returning a committed stream. This is
 consumer-owned storage policy, not automatic package-level caching.
 The playground's LFM2.5 Instruct/Thinking integration demonstrates this
-with existing Cache Storage; see [local execution](../../docs/local-execution.md#storage).
+with the model-library Cache Storage; see [local execution](../../docs/local-execution.md#storage).
+The playground catalog also stages required LFM variant assets independently
+of loading. Gemma Full E2B, E4B GPU and both Web variants have managed
+catalog acquisition; the Gemma panel passes a matching cached named `File`
+to the existing worker when no local file is selected. The experimental
+full E4B variant has no managed catalog plan. These are app-owned storage
+paths, not automatic package caching or additional runtime qualification.
+See [catalog acquisition](../../docs/local-execution.md#catalog-acquisition).
 
 The matching LiteRT-LM 0.19.0 WASM assets must be available. A caller can
 supply a matching `wasmBase`. The shared worker has a classic-worker factory
