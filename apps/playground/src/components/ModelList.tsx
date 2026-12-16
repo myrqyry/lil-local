@@ -221,7 +221,7 @@ export default function ModelList({
           const managed=!!plan&&!!onDownload, complete=acquired?.complete??false
           const acquiring=catalogJob?.id===adapter.modelId
 
-          const verificationStatus = adapter.verification?.status?.replace(/-/g, ' ')
+          const verificationStatus = (adapter.verification?.status.replace(/-/g, ' ') ?? 'registered')
 
           const handleCornerAction = () => {
             if(acquiring){onCancelDownload?.();return}

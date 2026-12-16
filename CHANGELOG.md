@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Brand/package rename:** Lil Local and `@lil-local/*` supersede Lil Tart / `@litert-playground/*` in the current workspace; consumer packages and all direct imports move together, while preexisting browser model cache keys and historical revisions remain accessible.
 
 ### Added
+- Add the opt-in Jeveration package (`@lil-local/jeveration`) for 512x512 text-to-image generation and dense scene analysis over sequential ONNX sessions, with the complete model bundle selectable from the playground.
+- Add local still-image Depth Scene construction and GLB export from Depth Anything V2 results, plus optional offline pixel-grid restoration for uploaded still images and generated RGB.
 - Add a unified storage inventory for model-library Cache Storage, OPFS and Transformers cache, with metadata-only scans, quota estimates, unknown-size reporting and confirmed scoped removal.
 - Add schema-v2 session evidence exports for generic LiteRT, Pix2Pix and D1, including available browser capabilities and artifact provenance; retain the LiteRT v1 export.
 - Add optional incremental SHA-256 verification to manifest resolution and stream verified LFM2.5 Instruct/Thinking checkpoints into existing model-library storage before native load.
