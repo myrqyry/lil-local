@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Brand/package rename:** Lil Local and `@lil-local/*` supersede Lil Tart / `@litert-playground/*` in the current workspace; consumer packages and all direct imports move together, while preexisting browser model cache keys and historical revisions remain accessible.
 
 ### Added
+- Add substrate-neutral WGSL kernel-tier routing to `inference-core` (`selectWgslKernelTier`, `isSubgroupSizeSupported`, `wgslTierRequiredFeatures`, `wgslTierElementBytes`, `fitsWorkgroupStorage`) and expose probed shader-f16/subgroup facts plus `selectWebGpuKernelTier()` from `runtime-litert`. This is capability routing only; no WGSL kernels or inference execution were added.
 - Add the opt-in Jeveration package (`@lil-local/jeveration`) for 512x512 text-to-image generation and dense scene analysis over sequential ONNX sessions, with the complete model bundle selectable from the playground.
 - Add local still-image Depth Scene construction and GLB export from Depth Anything V2 results, plus optional offline pixel-grid restoration for uploaded still images and generated RGB.
 - Add a unified storage inventory for model-library Cache Storage, OPFS and Transformers cache, with metadata-only scans, quota estimates, unknown-size reporting and confirmed scoped removal.

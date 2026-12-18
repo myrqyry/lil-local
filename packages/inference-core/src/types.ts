@@ -336,7 +336,14 @@ export interface InferenceDiagnostics {
 }
 
 export interface RuntimeCapabilities {
-  webgpu: { available: boolean; adapter?: Record<string, unknown> }
+  webgpu: {
+    available: boolean
+    adapter?: Record<string, unknown>
+    shaderF16?: boolean
+    subgroups?: boolean
+    subgroupMinSize?: number
+    subgroupMaxSize?: number
+  }
   wasm: { available: boolean; simd: boolean; threads: boolean; jspi: boolean }
   webnn: { available: boolean; reason?: string }
 }

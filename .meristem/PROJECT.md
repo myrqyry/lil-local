@@ -23,9 +23,10 @@ owns the acquisition, storage and runtime contracts.
 Coverage spans text generation, retrieval, speech, audio, vision, OCR, image
 embeddings, and video classification.
 
-## Current mainline and branch boundaries (updated 2026-11-08)
+## Current mainline and branch boundaries (updated 2026-12-17)
 
-- The earlier MediaPipe / Audio8 candidate / SlimSAM / Live Vision line was integrated by verified fast-forward to `master`, retaining 19 commits. **As of 2026-11-08, only `master` exists as a local/GitHub branch**, with one worktree and no open Lil Local pull requests. Every former topic-branch tip was pinned under the independently verified published annotated `archive/lil-local/legacy-branch-snapshot-2026-11-08` tag before its branch pointer was retired. This is a metadata-only archive commit, **not a merge into mainline**. Full mapping and recovery instructions: `docs/archive/2026-11-08-remote-branch-inventory.md`.
+- The earlier MediaPipe / Audio8 candidate / SlimSAM / Live Vision line was integrated by verified fast-forward to `master`, retaining 19 commits. Every former topic-branch tip was pinned under the independently verified published annotated `archive/lil-local/legacy-branch-snapshot-2026-11-08` tag before its branch pointer was retired. This is a metadata-only archive commit, **not a merge into mainline**. Full mapping and recovery instructions: `docs/archive/2026-11-08-remote-branch-inventory.md`.
+- **Observed current refs (2026-12-17):** `master` is at `6c64b21` and matches `origin/master`, with one worktree. Four additional local topic branches exist (none has its own upstream branch): `aster/jeveration-private-history-20261211` (9 ahead / 20 behind `origin/master`), `aster/jeveration-publication-20261211` (19 behind), `veyax-depth-pinned-ac88dcc8` (2 ahead / 58 behind), and `veyax-depth-readback-210ddfea` (1 ahead / 58 behind). Remote GitHub branch/PR state was not queried here; read live refs before claiming synchronization. The 2026-11-08 statement that only `master` existed is stale and superseded by this observation.
 - Live Vision reuses its existing camera/still-image workbench. Nine opt-in
   MediaPipe frame tasks (including the Selfie foreground confidence model) and
   Depth Anything V2 Small form the ten-option selector. Browser-qualified
@@ -72,10 +73,11 @@ dated verification records preserve historical intent/evidence.
 
 Dependency flow: `inference-core → runtime-litert → model packages → playground`.
 
-- `packages/inference-core` — contracts, assets, receipts, validation. No model
+- `packages/inference-core` — contracts, assets, receipts, validation, capability
+  resolution, pure WGSL kernel-tier routing. No model
   dependencies; must stay independent of the runtime.
-- `packages/runtime-litert` — managed LiteRT runtime, backend selection, caching,
-  preflight, telemetry.
+- `packages/runtime-litert` — managed LiteRT runtime, capability probing, backend
+  selection, caching, preflight, telemetry.
 - Model packages — `text-gen`, `retrieval`, `encoder`, `image-embedding`,
   `kokoro`, `qwen3-tts`, `video-classification`, `depth-estimation`
   (including pinned Depth Anything V2 q8/WASM and unqualified FP16/WebGPU),

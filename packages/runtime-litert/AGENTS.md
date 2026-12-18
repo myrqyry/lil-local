@@ -17,4 +17,4 @@ pnpm --filter @lil-local/runtime-litert typecheck
 pnpm --filter @lil-local/runtime-litert test
 ```
 
-`capabilities.test.ts` should cover SIMD/threads/JSPI probing behavior, not just ordering.
+`capabilities.test.ts` should cover SIMD/threads/JSPI and WebGPU adapter feature/subgroup probing behavior, not just ordering. `selectWebGpuKernelTier(caps)` is pure routing over probed facts: it must not request a device, compile shaders, or claim inference execution.

@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeCapabilities } from '@lil-local/inference-core'
-import { AUTO_BACKEND_ORDER, probeRuntimeCapabilities, rankBackends, selectBackend } from './capabilities'
+import {
+  AUTO_BACKEND_ORDER,
+  probeRuntimeCapabilities,
+  rankBackends,
+  selectBackend,
+  selectWebGpuKernelTier,
+} from './capabilities'
 
 const allAvailable: RuntimeCapabilities = {
   webgpu: { available: true },
@@ -31,6 +37,75 @@ describe('LiteRT backend selection', () => {
     vi.stubGlobal('navigator', { ml: {} })
     const capabilities = await probeRuntimeCapabilities()
     expect(capabilities.webnn.available).toBe(true)
+  })
+})
+
+describe('WebGPU capability probing and WGSL tier routing', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  function gpuAdapter(features: string[], info?: { subgroupMinSize?: number; subgroupMaxSize?: number }) {
+    return {
+      requestDevice: vi.fn().mockResolvedValue({}),
+      features: { has: (feature: string) => features.includes(feature) },
+      info,
+    }
+  }
+
+  it('records shader-f16, subgroups and reported subgroup sizes from the adapter', async () => {
+    vi.stubGlobal('navigator', {
+      gpu: {
+        requestAdapter: vi.fn().mockResolvedValue(
+          gpuAdapter(['shader-f16', 'subgroups'], { subgroupMinSize: 32, subgroupMaxSize: 32 }),
+        ),
+      },
+    })
+    const caps = await probeRuntimeCapabilities()
+    expect(caps.webgpu).toMatchObject({
+      available: true, shaderF16: true, subgroups: true,
+      subgroupMinSize: 32, subgroupMaxSize: 32,
+    })
+    expect(selectWebGpuKernelTier(caps)).toEqual({ tier: 'fast-sg32-f16', reason: 'subgroup-f16' })
+  })
+
+  it('routes to portable workgroup f16 on a non-32-lane adapter', async () => {
+    vi.stubGlobal('navigator', {
+      gpu: {
+        requestAdapter: vi.fn().mockResolvedValue(
+          gpuAdapter(['shader-f16', 'subgroups'], { subgroupMinSize: 16, subgroupMaxSize: 32 }),
+        ),
+      },
+    })
+    expect(selectWebGpuKernelTier(await probeRuntimeCapabilities()))
+      .toEqual({ tier: 'portable-wg-f16', reason: 'workgroup-f16' })
+  })
+
+  it('falls back to adapter limits and reports absent features as false', async () => {
+    vi.stubGlobal('navigator', {
+      gpu: {
+        requestAdapter: vi.fn().mockResolvedValue({
+          requestDevice: vi.fn().mockResolvedValue({}),
+          features: { has: () => false },
+          limits: { minSubgroupSize: 8, maxSubgroupSize: 32 },
+        }),
+      },
+    })
+    const caps = await probeRuntimeCapabilities()
+    expect(caps.webgpu).toMatchObject({
+      available: true, shaderF16: false, subgroups: false,
+      subgroupMinSize: 8, subgroupMaxSize: 32,
+    })
+    expect(selectWebGpuKernelTier(caps)).toEqual({ tier: 'portable-wg-f32', reason: 'core-f32' })
+  })
+
+  it('routes to core f32 when shader-f16 is absent and returns null without WebGPU', async () => {
+    vi.stubGlobal('navigator', {
+      gpu: { requestAdapter: vi.fn().mockResolvedValue(gpuAdapter([])) },
+    })
+    expect(selectWebGpuKernelTier(await probeRuntimeCapabilities()))
+      .toEqual({ tier: 'portable-wg-f32', reason: 'core-f32' })
+
+    vi.stubGlobal('navigator', { gpu: { requestAdapter: vi.fn().mockResolvedValue(null) } })
+    expect(selectWebGpuKernelTier(await probeRuntimeCapabilities())).toBeNull()
   })
 })
 

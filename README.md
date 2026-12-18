@@ -288,6 +288,7 @@ boundaries, evidence requirements, and further paths.
 runtime behavior needed by real applications:
 
 - WebGPU, WebNN, and WASM capability probing
+- probed WebGPU feature/subgroup facts feeding pure WGSL kernel-tier routing (`selectWebGpuKernelTier`); routing only, not an execution provider or inference claim
 - automatic backend order: **WebGPU → WebNN → WASM**
 - strict behavior when a backend is explicitly requested
 - compiled-model caching
@@ -389,8 +390,8 @@ in consuming applications rather than in the shared runtime packages.
 | Path | Package | Purpose |
 |------|---------|---------|
 | `apps/playground` | `playground` | **Lil Local** — React + Vite + Tailwind model launcher and qualification UI |
-| `packages/inference-core` | `@lil-local/inference-core` | Model manifests, asset resolvers, receipts, capability selection, validation, errors, shared contracts |
-| `packages/runtime-litert` | `@lil-local/runtime-litert` | Managed LiteRT.js runtime, backend selection, compiled-model lifecycle, preflight, coordination, telemetry |
+| `packages/inference-core` | `@lil-local/inference-core` | Model manifests, asset resolvers, receipts, capability selection, pure WGSL kernel-tier routing, validation, errors, shared contracts |
+| `packages/runtime-litert` | `@lil-local/runtime-litert` | Managed LiteRT.js runtime, capability probing, backend selection, compiled-model lifecycle, preflight, coordination, telemetry |
 | `packages/browser-cache` | `@lil-local/browser-cache` | OPFS asset resolvers plus verified URL-keyed Cache Storage downloads (`/verified`) |
 | `packages/kokoro` | `@lil-local/kokoro` | Kokoro TTS through `kokoro-js` using q8/WASM |
 | `packages/qwen3-tts` | `@lil-local/qwen3-tts` | Phased Qwen3-TTS pipeline over talker, MTP, and codec LiteRT graphs |

@@ -1,7 +1,15 @@
-import type { Backend, RuntimeCapabilities } from '@lil-local/inference-core'
+import type { Backend, RuntimeCapabilities, WgslTierSelection } from '@lil-local/inference-core'
+import { selectWgslKernelTier } from '@lil-local/inference-core'
+
+type WebGpuAdapter = {
+  requestDevice(): Promise<unknown>
+  features?: { has(feature: string): boolean }
+  info?: { subgroupMinSize?: number; subgroupMaxSize?: number }
+  limits?: { minSubgroupSize?: number; maxSubgroupSize?: number }
+}
 
 type WebGpu = {
-  requestAdapter(): Promise<{ requestDevice(): Promise<unknown> } | null>
+  requestAdapter(): Promise<WebGpuAdapter | null>
 }
 
 type NavigatorWithAccelerators = {
@@ -65,7 +73,17 @@ export async function probeRuntimeCapabilities(): Promise<RuntimeCapabilities> {
       const adapter = await gpu.requestAdapter()
       if (adapter) {
         await adapter.requestDevice()
-        caps.webgpu = { available: true }
+        const shaderF16 = adapter.features?.has('shader-f16') ?? false
+        const subgroups = adapter.features?.has('subgroups') ?? false
+        const subgroupMinSize = adapter.info?.subgroupMinSize ?? adapter.limits?.minSubgroupSize
+        const subgroupMaxSize = adapter.info?.subgroupMaxSize ?? adapter.limits?.maxSubgroupSize
+        caps.webgpu = {
+          available: true,
+          shaderF16,
+          subgroups,
+          ...(subgroupMinSize === undefined ? {} : { subgroupMinSize }),
+          ...(subgroupMaxSize === undefined ? {} : { subgroupMaxSize }),
+        }
       }
     } catch {
       caps.webgpu = { available: false }
@@ -77,6 +95,22 @@ export async function probeRuntimeCapabilities(): Promise<RuntimeCapabilities> {
   }
 
   return caps
+}
+
+/**
+ * Choose a WGSL kernel tier from already-probed capabilities. This is pure
+ * routing: it does not request a device, compile shaders, or claim execution.
+ */
+export function selectWebGpuKernelTier(caps: RuntimeCapabilities): WgslTierSelection | null {
+  if (!caps.webgpu.available) return null
+  const enabled = new Set<string>()
+  if (caps.webgpu.shaderF16) enabled.add('shader-f16')
+  if (caps.webgpu.subgroups) enabled.add('subgroups')
+  return selectWgslKernelTier({
+    adapter: { has: (feature) => enabled.has(feature) },
+    subgroupMinSize: caps.webgpu.subgroupMinSize,
+    subgroupMaxSize: caps.webgpu.subgroupMaxSize,
+  })
 }
 
 export type BackendPreference = 'auto' | Backend

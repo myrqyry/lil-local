@@ -4,5 +4,6 @@ export * from './assets'
 export * from './receipts'
 export * from './capabilities'
 export * from './capabilityResolver'
+export * from './wgslTier'
 
 export * from './substrate'

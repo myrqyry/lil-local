@@ -19,6 +19,16 @@ not reported as successful retirement.
 See the [full lifecycle contract](../../docs/web-substrates.md#public-typescript-lifecycle-reference)
 and [source](src/substrate.ts).
 
+## WGSL kernel-tier routing
+
+`selectWgslKernelTier(options)` maps already-probed adapter facts to
+`fast-sg32-f16`, `portable-wg-f16`, or `portable-wg-f32`.
+`isSubgroupSizeSupported`, `wgslTierRequiredFeatures`,
+`wgslTierElementBytes`, and `fitsWorkgroupStorage` expose the routing rules and
+workgroup-storage budget checks. These helpers are pure: they import no WebGPU
+globals, compile no shaders, and are not inference or execution evidence. See
+[source](src/wgslTier.ts).
+
 ## Asset integrity
 
 `createManifestVerifyingAssetResolver(manifest, inner, options?)` matches

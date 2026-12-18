@@ -6,7 +6,8 @@ This package owns generic runtime concerns. Product-specific concepts belong in 
 
 ## What it provides
 
-- Runtime capability probing for WebGPU, WebNN, and WASM.
+- Runtime capability probing for WebGPU (including adapter feature/subgroup facts), WebNN, and WASM.
+- Pure WGSL kernel-tier routing from probed WebGPU facts (`selectWebGpuKernelTier`); routing only, not an execution provider.
 - Automatic backend order: WebGPU → WebNN → WASM.
 - Explicit backend requests that fail rather than silently changing hardware.
 - Per-model backend compatibility filtering.
@@ -65,6 +66,11 @@ module is acceptable. The playground uses it for sequential direct sessions.
 
 `probeWasmCapabilities()` exposes the validated WASM/SIMD/threads/JSPI
 capability observations without establishing model execution.
+`probeRuntimeCapabilities()` records WebGPU `shaderF16` and `subgroups`
+booleans plus `subgroupMinSize`/`subgroupMaxSize` when the adapter reports
+them. `selectWebGpuKernelTier(caps)` routes those facts to a pure WGSL
+kernel-tier selection; it requests no device, compiles no shaders, and is not
+inference or execution evidence.
 
 ## Backend semantics
 
